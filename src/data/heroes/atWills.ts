@@ -1,0 +1,79 @@
+// At-will powers no hero has by default. The default ones are in each hero's file.
+import type { HeroPower } from "../../rules/character/types";
+import { longsword, shortSword } from "../gear";
+
+// The weapon is swapped for the hero's own.
+
+export const scorchingBurst: HeroPower = {
+  id: "scorching-burst",
+  name: "Scorching Burst",
+  action: "standard",
+  area: { radius: 1, range: 10 },
+  everyone: true,
+  attack: { ability: "int", vs: "reflex" },
+  hit: [{ type: "abilityDamage", dice: "1d6", ability: "int" }],
+};
+
+export const thunderwave: HeroPower = {
+  id: "thunderwave",
+  name: "Thunderwave",
+  action: "standard",
+  blast: 3,
+  everyone: true,
+  attack: { ability: "int", vs: "fortitude" },
+  hit: [{ type: "abilityDamage", dice: "1d6", ability: "int" }, { type: "push", squares: 0, plus: "wis" }],
+};
+
+export const reapingStrike: HeroPower = {
+  id: "reaping-strike",
+  name: "Reaping Strike",
+  action: "standard",
+  missDamage: "str",
+  attack: { weapon: longsword, ability: "str", vs: "ac" },
+  hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }],
+};
+
+export const sureStrike: HeroPower = {
+  id: "sure-strike",
+  name: "Sure Strike",
+  action: "standard",
+  accuracy: 2,
+  attack: { weapon: longsword, ability: "str", vs: "ac" },
+  hit: [{ type: "weaponDamage", times: 1, abilities: [] }],
+};
+
+export const piercingStrike: HeroPower = {
+  id: "piercing-strike",
+  name: "Piercing Strike",
+  action: "standard",
+  attack: { weapon: shortSword, ability: "dex", vs: "reflex" },
+  hit: [{ type: "weaponDamage", times: 1, abilities: ["dex"] }],
+};
+
+export const riposteStrike: HeroPower = {
+  id: "riposte-strike",
+  name: "Riposte Strike",
+  action: "standard",
+  riposte: "str",
+  attack: { weapon: shortSword, ability: "dex", vs: "ac" },
+  hit: [{ type: "weaponDamage", times: 1, abilities: ["dex"] }, { type: "riposte" }],
+};
+
+export const lanceOfFaith: HeroPower = {
+  id: "lance-of-faith",
+  name: "Lance of Faith",
+  action: "standard",
+  range: 5,
+  attack: { ability: "wis", vs: "reflex" },
+  hit: [{ type: "abilityDamage", dice: "1d8", ability: "wis" }, { type: "expose" }],
+};
+
+/** By the book, the ally can make a saving throw instead. Those aren't in the game yet. */
+export const sacredFlame: HeroPower = {
+  id: "sacred-flame",
+  name: "Sacred Flame",
+  action: "standard",
+  range: 5,
+  attack: { ability: "wis", vs: "reflex" },
+  hit: [{ type: "abilityDamage", dice: "1d6", ability: "wis" }, { type: "tempHp", ability: "cha" }],
+};

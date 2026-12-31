@@ -1,0 +1,353 @@
+import {
+  activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isReady, mainWeapon,
+  otherWeapons, provokesWhenUsed, usesLeft,
+} from "../rules/creatures";
+import { totalBonus } from "../rules/bonuses";
+import { legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
+import { attackBonus, damageBonus, sneakAttackDice } from "../rules/combat/modifiers";
+import { wield } from "../rules/combat/step";
+import type { Creature, Power, Usage } from "../rules/types";
+import type { BattleStore, Selection } from "../store";
+import { CONDITION_NAMES, DEFENSE_NAMES, WINNER_TEXT, describeHp, describePower, signed } from "./describe";
+import { byId, element } from "./dom";
+
+/** Connects the HTML sidebar to the battle. */
+export function setupSidebar(store: BattleStore, openSheet: (creatureId: string) => void): void {
+  const endTurn = byId("end-turn") as HTMLButtonElement;
+  const powers = byId("powers");
+
+  const renderActions = () => {
+    const { actions, extraStandard, surging, statBlockId } = activeCreature(store.state);
+    const left = store.controller === "player" ? movementInProgress(store.statBlocks, store.state) : 0;
+    const surge = getStatBlock(store.statBlocks, statBlockId).features?.actionSurge;
+    // The standard action from an action point comes after the normal one.
+    const fromPoint = element("li", surge ? `Standard (+${surge} to hit)` : "Standard", "available");
+    byId("actions").replaceChildren(
+      ...(["standard", "move", "minor"] as const).flatMap((kind) => {
+        const label = kind[0].toUpperCase() + kind.slice(1);
+        if (kind === "move" && left > 0) return [element("li", `${label} (${left} left)`, "available")];
+        const available = actions[kind] && !(kind === "standard" && surging);
+        const item = element("li", available ? label : `${label} (used)`, available ? "available" : "used");
+        return kind === "standard" && (extraStandard || surging) ? [item, fromPoint] : [item];
+      }),
+      ...actionPointButton(),
+    );
+  };
+
+  /** Takes two clicks, since there is only one per battle and it can't be taken back. */
+  const actionPointButton = (): HTMLElement[] => {
+    const creature = activeCreature(store.state);
+    if (store.controller !== "player" || !canSpendActionPoint(store.state, creature)) return [];
+    const surge = getStatBlock(store.statBlocks, creature.statBlockId).features?.actionSurge;
+    const button = element("button", "+ Action point") as HTMLButtonElement;
+    button.type = "button";
+    button.id = "action-point";
+    button.title = `One per battle for the whole party. Get another standard action this turn.${surge ? ` +${surge} to hit with it (Action Surge).` : ""}`;
+    let confirming = false;
+    const ask = (asking: boolean) => {
+      confirming = asking;
+      button.textContent = asking ? "Spend it?" : "+ Action point";
+      button.classList.toggle("confirming", asking);
+    };
+    button.addEventListener("click", () => {
+      if (confirming) store.dispatch({ type: "spendActionPoint", creatureId: creature.id });
+      else ask(true);
+    });
+    button.addEventListener("blur", () => ask(false));
+    const item = element("li", "", "point");
+    item.append(button);
+    return [item];
+  };
+
+  const hpText = (creature: Creature): string => describeHp(store.statBlocks, creature);
+
+  const renderHp = () => {
+    const creature = activeCreature(store.state);
+    const hp = byId("active-hp");
+    hp.hidden = getWinner(store.state) !== null;
+    hp.textContent = `${creature.team === "heroes" ? "HP: " : ""}${hpText(creature)}`;
+    hp.classList.toggle("bloodied", isBloodied(store.statBlocks, creature));
+  };
+
+  const renderEquipment = () => {
+    const { wielding, statBlockId } = activeCreature(store.state);
+    const { shield } = getStatBlock(store.statBlocks, statBlockId);
+    byId("equipment").textContent = `Equipped: ${[wielding, shield?.toLowerCase()].filter(Boolean).join(" and ")}`;
+  };
+
+  const renderPool = () => {
+    byId("party-pool").textContent = `Party's daily power: ${store.state.pools.heroes.dailies > 0 ? "ready" : "used"}`;
+  };
+
+  const choiceButton = (options: {
+    id: string;
+    name: string;
+    detail: string;
+    tooltip: string;
+    usable: boolean;
+    usage: "at-will" | Usage | "";
+    selected: boolean;
+    onClick: () => void;
+  }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = options.usage;
+    button.dataset.powerId = options.id;
+    button.title = options.tooltip;
+    button.disabled = !options.usable;
+    button.setAttribute("aria-pressed", String(options.selected));
+    button.append(element("strong", options.name), element("span", options.detail));
+    button.addEventListener("click", options.onClick);
+    return button;
+  };
+
+  /** Select something to aim on the map, or cancel if it is already selected. */
+  const toggle = (selection: Selection) => () => store.select(store.selection === selection ? null : selection);
+
+  const powerDetail = (power: Power, usable: boolean): string => {
+    const { state, statBlocks } = store;
+    const creature = activeCreature(state);
+    if (!usable) return "No target";
+    if (provokesWhenUsed(power) && !power.moveFirst) {
+      const threats = opportunityAttackers(statBlocks, state, creature, creature.pos);
+      if (threats.length === 1) return `Provokes ${threats[0].name}`;
+      if (threats.length > 1) return `Provokes ${threats.length} enemies`;
+    }
+    if (power.uses) return `${usesLeft(state, creature, power)} left`;
+    return power.attack ? `+${power.attack.bonus} vs ${DEFENSE_NAMES[power.attack.vs]}` : "";
+  };
+
+  const powerButton = (power: Power) => {
+    const creatureId = activeCreature(store.state).id;
+    const usable = store.controller === "player" && legalTargets(store.statBlocks, store.state, power).length > 0;
+    return choiceButton({
+      id: power.id,
+      name: power.name,
+      detail: powerDetail(power, usable),
+      tooltip: describePower(power),
+      usable,
+      usage: power.usage ?? "at-will",
+      selected: store.selection === power,
+      // Powers used on yourself have nothing to aim.
+      onClick:
+        power.target.type === "self"
+          ? () => store.dispatch({ type: "usePower", creatureId, powerId: power.id, targetId: creatureId })
+          : toggle(power),
+    });
+  };
+
+  const shiftButton = () => {
+    if (legalShifts(store.state).length === 0) return [];
+    return [choiceButton({
+      id: "shift",
+      name: "Shift",
+      detail: activeCreature(store.state).actions.move ? "1 square, safely" : "Uses your standard",
+      tooltip: "Move 1 square without provoking opportunity attacks.",
+      usable: true,
+      usage: "",
+      selected: store.selection === "shift",
+      onClick: toggle("shift"),
+    })];
+  };
+
+  /** A second move has to be asked for, so nobody spends their standard action by accident. */
+  const extraMoveButton = () => {
+    if (!canMoveAgain()) return [];
+    return [choiceButton({
+      id: "extra-move",
+      name: "Extra move",
+      detail: "Uses your standard",
+      tooltip: "Use your standard action to move up to your speed again. You lose any squares left in your first move.",
+      usable: true,
+      usage: "",
+      selected: store.selection === "extraMove",
+      onClick: toggle("extraMove"),
+    })];
+  };
+  const canMoveAgain = (): boolean =>
+    store.controller === "player" && !activeCreature(store.state).actions.move &&
+    legalNewMoves(store.statBlocks, store.state).length > 0;
+
+  /** One for each weapon the creature carries but isn't holding. */
+  const switchButtons = () => {
+    const creature = activeCreature(store.state);
+    if (!creature.actions.minor) return [];
+    const statBlock = getStatBlock(store.statBlocks, creature.statBlockId);
+    const main = mainWeapon(statBlock);
+    return otherWeapons(store.statBlocks, creature).map((weapon) => {
+      const warning = weapon === main ? "" : " While it is out, you can't make opportunity attacks or help flank.";
+      const unlocked = statBlock.powers.filter((power) => power.weapon === weapon).map(({ name }) => name).join(", ");
+      return choiceButton({
+        id: `switch-${weapon}`,
+        name: "Switch weapon",
+        detail: `To ${weapon.toLowerCase()}`,
+        tooltip: `Minor action. Put away the ${creature.wielding?.toLowerCase()} and take out the ${weapon.toLowerCase()}, for ${unlocked}.${warning}`,
+        usable: true,
+        usage: "",
+        selected: false,
+        onClick: () => store.dispatch({ type: "switchWeapon", creatureId: creature.id, weapon }),
+      });
+    });
+  };
+  /** A weapon that would give the player something to attack right now. */
+  const usefulWeapon = (): string | undefined => {
+    const { state, statBlocks } = store;
+    const creature = activeCreature(state);
+    if (!creature.actions.minor || hasCondition(creature, "dazed")) return undefined;
+    return otherWeapons(statBlocks, creature).find((weapon) => {
+      const switched = wield(state, creature.id, weapon);
+      return store.powers.some((power) => isAttack(power) && legalTargets(statBlocks, switched, power).length > 0);
+    });
+  };
+
+  /**
+   * Only what the hero can do right now. Attacks that just lack a target stay, greyed
+   * out, so the player can see what to move towards.
+   */
+  const choices = () => {
+    if (store.controller !== "player") return [];
+    const creature = activeCreature(store.state);
+    const ready = store.powers.filter((power) => isReady(store.state, creature, power));
+    return [...ready.map(powerButton), ...switchButtons(), ...extraMoveButton(), ...shiftButton()];
+  };
+
+  const renderPowers = () => {
+    // Rebuilding the buttons would drop keyboard focus, so put it back afterwards.
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.powerId;
+    powers.replaceChildren(...choices());
+    if (focused) powers.querySelector<HTMLElement>(`[data-power-id="${focused}"]`)?.focus();
+  };
+
+  const sheetButton = ({ id, name, team }: Creature) => {
+    const button = element("button", name) as HTMLButtonElement;
+    button.type = "button";
+    button.title = team === "heroes" ? "Character sheet (C)" : "What you know about it";
+    button.dataset.sheetId = id;
+    button.addEventListener("click", () => openSheet(id));
+    return button;
+  };
+
+  const renderTurnOrder = () => {
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.sheetId;
+    const { state, statBlocks } = store;
+    const activeId = getWinner(state) ? null : activeCreature(state).id;
+    byId("turn-order").replaceChildren(
+      ...state.turnOrder.map((id) => {
+        const creature = getCreature(state, id);
+        const item = element("li", "", creature.team);
+        item.append(sheetButton(creature));
+        if (id === activeId) item.setAttribute("aria-current", "true");
+        if (!isAlive(creature)) item.classList.add("defeated");
+        else if (creature.conditions.length > 0) {
+          item.append(element("small", creature.conditions.map((c) => CONDITION_NAMES[c.type]).join(", ")));
+        }
+        const bloodied = isBloodied(statBlocks, creature);
+        item.append(element("span", hpText(creature), bloodied ? "bloodied" : ""));
+        return item;
+      }),
+    );
+    if (focused) byId("turn-order").querySelector<HTMLElement>(`[data-sheet-id="${focused}"]`)?.focus();
+  };
+
+  /** What changes the selected power's attack roll and damage against each target. */
+  const bonusHint = (power: Power): string => {
+    if (!isAttack(power)) return "";
+    const { state, statBlocks } = store;
+    const attacker = activeCreature(state);
+    return legalTargets(statBlocks, state, power)
+      .map((target) => {
+        const { advantage, bonuses } = attackBonus(statBlocks, state, attacker, power, target, "normal");
+        const sneak = sneakAttackDice(statBlocks, attacker, advantage);
+        const damage = damageBonus(statBlocks, attacker, power, advantage);
+        const parts = [
+          ...(bonuses.length > 0
+            ? [`${signed(totalBonus(bonuses))} to hit (${bonuses.map(({ label }) => label).join(", ")})`]
+            : []),
+          ...(sneak ? [`+${sneak} Sneak Attack`] : []),
+          ...(damage ? [`${signed(damage)} damage`] : []),
+        ];
+        return parts.length > 0 ? ` ${target.name}: ${parts.join(", ")}.` : "";
+      })
+      .join("");
+  };
+
+  const hint = (): string => {
+    if (store.offer) {
+      const { type, creatureId } = store.offer;
+      const [happened, power] = type === "secondChance" ? ["is hit", "Second Chance"] : ["misses", "Heroic Effort"];
+      return `${getCreature(store.state, creatureId).name} ${happened}. Decide over the map whether to use ${power}.`;
+    }
+    if (store.controller === "ai") return "The enemy is taking their turn...";
+    if (store.selection === null && store.state.slides.length > 0) {
+      const { name } = getCreature(store.state, store.state.slides[0]);
+      return `Choose where to slide ${name}. Esc leaves it there.`;
+    }
+    if (store.selection === "extraMove") return "Choose where to move with your standard action. Esc cancels.";
+    if (store.selection === "shift") return "Choose a square to shift to. Esc cancels.";
+    if (store.stepTargetId) {
+      const { name } = getCreature(store.state, store.stepTargetId);
+      if (typeof store.selection === "object" && store.selection?.maxTargets) {
+        return `Click a second target, or ${name} again to attack only them. Esc cancels.`;
+      }
+      if (store.selection?.moveFirst) {
+        return `Choose where to attack ${name} from. A red ring means a free attack against you. Esc cancels.`;
+      }
+      return `Choose where to step. On a hit, you move there and ${name} slides into your square. Esc cancels.`;
+    }
+    if (store.selection && isArea(store.selection)) {
+      const aim = store.selection.target.type === "burst" ? "Click any square it covers" : "Point at an area to aim (a gold ring means it hits an ally)";
+      return `${describePower(store.selection)}${bonusHint(store.selection)} ${aim}, or Esc to cancel.`;
+    }
+    if (store.selection?.target.type === "teleport") return `${describePower(store.selection)} Choose a square, or Esc to cancel.`;
+    if (store.selection) {
+      return `${describePower(store.selection)}${bonusHint(store.selection)} Choose a target, or Esc to cancel.`;
+    }
+    const moves = legalMoves(store.statBlocks, store.state);
+    const canMove = moves.length > 0;
+    const left = movementInProgress(store.statBlocks, store.state);
+    const progress = left > 0 ? `${left} ${left === 1 ? "square" : "squares"} left in this move. Attacking, or any other action, ends it. ` : "";
+    const other = usefulWeapon();
+    const orSwitch = other ? ` You could also switch to the ${other.toLowerCase()} and attack.` : "";
+    const usable = store.powers.filter((power) => legalTargets(store.statBlocks, store.state, power).length > 0);
+    const canAttack = usable.some(isAttack);
+    if (moves.some((move) => move.provokes.length > 0)) {
+      return `${progress}Hover over a square to see who gets a free attack.`;
+    }
+    if (canMove && canAttack) return `${progress}Click a highlighted square to move, or pick an attack.`;
+    if (canMove) return `${progress}Click a highlighted square to move.${orSwitch}`;
+    if (canMoveAgain()) return `Your move is used up. ${canAttack ? "Pick an attack or Extra move" : "Pick Extra move to use your standard action"}, or end your turn.`;
+    if (canAttack) return "Pick an attack, or end your turn.";
+    const active = activeCreature(store.state);
+    if (!active.actions.standard && canSpendActionPoint(store.state, active)) return "Spend the party's action point to act again, or end your turn.";
+    if (other) return `Switch to the ${other.toLowerCase()} to attack, or end your turn.`;
+    if (usable.length > 0) return "Pick a power, or end your turn.";
+    return "Nothing left to do. End your turn.";
+  };
+
+  const render = () => {
+    const winner = getWinner(store.state);
+    byId("round").textContent = `Round ${store.state.round}`;
+    byId("active-name").textContent = winner ? WINNER_TEXT[winner] : activeCreature(store.state).name;
+    byId("turn-controls").hidden = winner !== null;
+    byId("hint").textContent = hint();
+    endTurn.disabled = store.controller !== "player";
+
+    // What monsters can do is their business.
+    const enemyTurn = store.controller === "ai";
+    for (const id of ["actions", "party-pool", "equipment", "powers", "end-turn"]) byId(id).hidden = enemyTurn;
+
+    renderHp();
+    renderEquipment();
+    renderActions();
+    renderPool();
+    renderPowers();
+    renderTurnOrder();
+  };
+
+  endTurn.addEventListener("click", () => {
+    store.dispatch({ type: "endTurn", creatureId: activeCreature(store.state).id });
+  });
+
+  store.subscribe(render);
+  render();
+}

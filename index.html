@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DND</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="choosing">
+    <section id="party" aria-label="Your party"></section>
+    <main id="map">
+      <div id="decision" role="alertdialog" aria-labelledby="decision-text" hidden>
+        <p id="decision-text"></p>
+        <p id="decision-detail" class="detail"></p>
+        <div>
+          <button id="decision-use" class="primary" type="button"></button>
+          <button id="decision-skip" type="button"></button>
+        </div>
+      </div>
+      <div id="map-controls">
+        <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (or use the mouse wheel)">−</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (or use the mouse wheel)">+</button>
+        <button id="zoom-fit" type="button" title="Show the whole map">Fit</button>
+      </div>
+    </main>
+    <aside>
+      <header>
+        <p id="round"></p>
+        <h1 id="active-name"></h1>
+        <p id="active-hp"></p>
+      </header>
+      <section id="turn-controls" aria-label="Your turn">
+        <ul id="actions" aria-label="Actions this turn"></ul>
+        <p id="party-pool" title="Shared by all heroes, once per battle"></p>
+        <p id="equipment"></p>
+        <div id="powers"></div>
+        <p id="hint"></p>
+        <button id="end-turn" class="primary" type="button">End turn</button>
+      </section>
+      <button id="next-battle" class="primary" type="button" hidden>Next battle</button>
+      <button id="new-battle" class="primary" type="button" hidden>Play again</button>
+      <h2>Turn order</h2>
+      <ol id="turn-order"></ol>
+      <label id="battle-choice">Battle <select id="battle-picker"></select></label>
+    </aside>
+    <section id="log-panel">
+      <h2>Combat log</h2>
+      <div id="log" role="log" tabindex="0" aria-label="Combat log"></div>
+    </section>
+    <dialog id="sheet" aria-labelledby="sheet-name">
+      <header>
+        <div>
+          <h2 id="sheet-name"></h2>
+          <p id="sheet-summary"></p>
+        </div>
+        <div id="sheet-tabs"></div>
+        <button id="sheet-close" type="button">Close</button>
+      </header>
+      <div id="sheet-content" tabindex="0"></div>
+    </dialog>
+    <dialog id="monster-sheet" aria-labelledby="monster-sheet-name">
+      <header>
+        <div>
+          <h2 id="monster-sheet-name"></h2>
+          <p id="monster-sheet-summary"></p>
+        </div>
+        <button id="monster-sheet-close" type="button">Close</button>
+      </header>
+      <div id="monster-sheet-content" tabindex="0"></div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

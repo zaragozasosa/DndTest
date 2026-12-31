@@ -1,0 +1,730 @@
+:root {
+  color-scheme: dark;
+  --background: #171a21;
+  --panel: #22262f;
+  --text: #e8e6e1;
+  --muted: #a3a8b4;
+  --accent: #f2c14e;
+  --heroes: #4c8dd6;
+  --monsters: #c9524a;
+  --target: #ff7a5c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr) 180px;
+  background: var(--background);
+  color: var(--text);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+#map {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+#decision {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100% - 32px));
+  padding: 14px 18px;
+  transform: translateX(-50%);
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+#decision p:first-child {
+  font-weight: 600;
+}
+
+#decision .detail {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#decision div {
+  display: flex;
+  gap: 8px;
+}
+
+#decision-skip {
+  padding: 8px 16px;
+  border: 2px solid #3d4350;
+  background: #2b303b;
+  color: var(--text);
+}
+
+#map-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+}
+
+#map-controls button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #ffffff26;
+  background: var(--panel);
+  color: var(--text);
+}
+
+#map-controls button:disabled {
+  color: #6d7280;
+  cursor: default;
+}
+
+aside {
+  grid-row: 1 / -1;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 16px;
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#turn-controls {
+  display: grid;
+  gap: 10px;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+h2 {
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+#active-hp {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#active-hp.bloodied {
+  color: var(--target);
+}
+
+#round,
+#party-pool,
+#hint {
+  color: var(--muted);
+}
+
+#actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+#actions li::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+
+#actions .point::before {
+  content: none;
+}
+
+#action-point {
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+}
+
+#action-point.confirming {
+  background: var(--accent);
+  color: #1c1a14;
+  font-weight: 600;
+}
+
+#actions .available::before {
+  background: var(--accent);
+}
+
+#actions .used {
+  color: var(--muted);
+}
+
+#actions .used::before {
+  border-color: var(--muted);
+}
+
+button {
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover:enabled {
+  filter: brightness(1.1);
+}
+
+.primary {
+  padding: 10px 16px;
+  border: 0;
+  background: var(--accent);
+  color: #1c1a14;
+  font-weight: 600;
+}
+
+.primary:disabled {
+  background: #3d4350;
+  color: var(--muted);
+  cursor: default;
+}
+
+#powers {
+  display: grid;
+  gap: 3px;
+}
+
+#powers button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 10px;
+  border: 2px solid #3d4350;
+  border-left-width: 6px;
+  background: #2b303b;
+  color: var(--text);
+  text-align: left;
+}
+
+/* The colors 4e power cards use. */
+#powers button.at-will {
+  border-left-color: #5fa463;
+}
+
+#powers button.encounter {
+  border-left-color: #b8434a;
+}
+
+#powers button.daily {
+  border-left-color: #a9afbd;
+}
+
+#powers button span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#powers button[aria-pressed="true"] {
+  border-color: var(--target);
+}
+
+#powers button:disabled {
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+#turn-order li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+#turn-order li::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin: 6px 8px 0 0;
+  border-radius: 50%;
+  background: var(--heroes);
+}
+
+#turn-order li.monsters::before {
+  background: var(--monsters);
+}
+
+#turn-order li span {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+#turn-order small {
+  margin: 0 8px;
+  color: var(--accent);
+  font-weight: 400;
+  white-space: normal;
+}
+
+#turn-order li span.bloodied {
+  color: var(--target);
+}
+
+#turn-order li.defeated {
+  opacity: 0.55;
+}
+
+#turn-order li[aria-current] {
+  background: rgb(242 193 78 / 16%);
+  font-weight: 600;
+}
+
+#log-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px 20px 12px;
+  border-top: 1px solid #3d4350;
+}
+
+#log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#battle-choice {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#battle-picker {
+  margin-left: 6px;
+  padding: 3px 6px;
+  border: 2px solid #3d4350;
+  border-radius: 6px;
+  background: #2b303b;
+  color: var(--text);
+  font: inherit;
+}
+
+#turn-order button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+:is(#sheet, #monster-sheet) {
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid #3d4350;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+:is(#sheet, #monster-sheet)[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+:is(#sheet, #monster-sheet)::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+:is(#sheet, #monster-sheet) header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #3d4350;
+}
+
+:is(#sheet, #monster-sheet) h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+:is(#sheet, #monster-sheet, #party) h3 {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 15px;
+}
+
+:is(#sheet-summary, #monster-sheet-summary),
+:is(#sheet, #monster-sheet, #party) .detail {
+  color: var(--muted);
+}
+
+#monster-sheet header button {
+  margin-left: auto;
+}
+
+#sheet-tabs {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+:is(#sheet, #monster-sheet) header button {
+  padding: 4px 12px;
+  border: 2px solid #3d4350;
+  background: #2b303b;
+  color: var(--text);
+}
+
+:is(#sheet, #monster-sheet) header button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+:is(#sheet-content, #monster-sheet-content) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+:is(#sheet-content, #monster-sheet-content) > div {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+.abilities {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.abilities li {
+  display: grid;
+  justify-items: center;
+  padding: 6px;
+  border-radius: 6px;
+  background: #2b303b;
+}
+
+.abilities strong {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.abilities span:first-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+:is(#sheet, #monster-sheet, #party) table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+:is(#sheet, #monster-sheet, #party) th,
+:is(#sheet, #monster-sheet, #party) td {
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid #333946;
+  text-align: left;
+  vertical-align: top;
+}
+
+:is(#sheet, #monster-sheet, #party) th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+:is(#sheet, #monster-sheet, #party) td:nth-child(2) {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+:is(#sheet, #monster-sheet, #party) td:nth-child(3) {
+  color: var(--muted);
+}
+
+:is(#sheet, #monster-sheet, #party) td.bloodied {
+  color: var(--target);
+}
+
+ul.skills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-bottom: 6px;
+}
+
+ul.skills li {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid #333946;
+}
+
+ul.skills li.trained {
+  color: var(--accent);
+}
+
+.entries {
+  display: grid;
+  gap: 8px;
+}
+
+.entries.powers li {
+  padding-left: 10px;
+  border-left: 4px solid #5fa463;
+}
+
+.entries.powers li.encounter {
+  border-left-color: #b8434a;
+}
+
+.entries.powers li.daily {
+  border-left-color: #a9afbd;
+}
+
+/* The party screen, instead of the game. */
+body.choosing {
+  display: block;
+}
+
+body.choosing > :not(#party) {
+  display: none;
+}
+
+#party {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 1100px;
+  margin: 0 auto;
+  background: var(--panel);
+}
+
+#party header,
+#party footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 12px 20px;
+}
+
+#party header {
+  border-bottom: 1px solid #3d4350;
+}
+
+#party footer {
+  justify-content: flex-end;
+  border-top: 1px solid #3d4350;
+}
+
+#party footer p {
+  margin-right: auto;
+}
+
+#party label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#party .tabs {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+#party button:not(.primary),
+#party select {
+  padding: 4px 12px;
+  border: 2px solid #3d4350;
+  border-radius: 6px;
+  background: #2b303b;
+  color: var(--text);
+  font: inherit;
+}
+
+#party button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+#party button:disabled {
+  cursor: default;
+}
+
+#party button:not(.primary, [aria-pressed="true"]):disabled {
+  background: none;
+  color: var(--muted);
+}
+
+#party-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+#party-content > div {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+#party .status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+#party .scores {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+#party .scores li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#party .scores li > span:first-child {
+  width: 96px;
+}
+
+#party .scores button {
+  width: 32px;
+  padding: 0;
+}
+
+#party .scores strong {
+  width: 28px;
+  font-size: 18px;
+  text-align: center;
+}
+
+#party .scores .modifier {
+  width: 28px;
+}
+
+#party .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+}
+
+#party .cards button {
+  display: grid;
+  align-content: start;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+#party .cards.skills {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+#party .cards.skills button {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 10px;
+}
+
+#party .problem {
+  color: var(--target);
+}
+
+@media (max-width: 760px) {
+  #party {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  #party-content,
+  :is(#sheet-content, #monster-sheet-content) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  aside {
+    grid-row: auto;
+    grid-column: auto;
+  }
+
+  #map {
+    aspect-ratio: 14 / 10;
+  }
+
+  #log-panel {
+    height: 240px;
+  }
+}
