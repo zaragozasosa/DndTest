@@ -82,6 +82,9 @@ remembers the choices in `localStorage`, but not battles.
 - The party shares one daily power and one action point per battle, whoever uses them. This is our own rule: by the
   book, each hero has their own. The amounts are in `src/rules/combat/turns.ts`
 - An action point gives one extra standard action, and can be spent at any time in your turn
+- Charge (fighter, rogue and cleric): a standard action to run 2 or more squares, up to your speed, each one closer to the target, and make a
+  melee basic attack with +1. Nothing else can be done afterwards, except spending an action point. It is a power with `charge: true`,
+  added in `src/rules/character/buildHero.ts` for classes with `canCharge`. By the book anyone can charge, and it also works with bull rush
 - Heroes hold one weapon at a time, and switching takes a minor action. With a ranged weapon out they can't make
   opportunity attacks or help flank. By the book, a swap costs more, and they could still punch
 - Monster knowledge: when a battle starts, every hero rolls once for each kind of monster, and the best

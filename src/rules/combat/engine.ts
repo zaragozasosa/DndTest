@@ -123,14 +123,15 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
           userId: creature.id, targetId: action.targetId, powerId: power.id, critical: false,
         }));
       }
-      if (power.moveFirst) {
+      if (power.moveFirst || power.charge) {
         const safest = [...squares].sort((a, b) => a.provokes.length - b.provokes.length || a.cost - b.cost)[0];
         const { path } = squares.find((s) => to && samePos(s.pos, to)) ?? safest;
-        step = followPath(statBlocks, paid, creature.id, path, "power", "walk", false, 0, decide);
+        step = followPath(statBlocks, paid, creature.id, path, power.charge ? "charge" : "power", "walk", false, 0, decide);
         // The attack is lost if the move was cut short, by falling or by being stopped too far away.
         const mover = getCreature(step.state, creature.id);
         const inReach = targetsFrom(statBlocks, step.state, mover, mover.pos, power).some((c) => c.id === targetId);
-        if (!isAlive(mover) || !inReach) return finish(statBlocks, step);
+        const interrupted = power.charge && !samePos(mover.pos, path.at(-1)!);
+        if (!isAlive(mover) || !inReach || interrupted) return finish(statBlocks, step);
       }
       // Aiming a ranged attack next to an enemy provokes, before the shot is made.
       if (provokesWhenUsed(power)) step = provoke(statBlocks, step, creature.id, decide);
@@ -209,10 +210,11 @@ function applyAfterEffects(statBlocks: StatBlocks, step: Step, userId: string, p
   return applyEffects(statBlocks, step, power.effect, { userId, targetId: userId, critical: false });
 }
 
-/** Use up the power's action, and the power itself unless it is at-will. */
+/** Use up the power's action, or all of them for a charge, and the power itself unless it is at-will. */
 function payFor(state: GameState, creature: Creature, power: Power): GameState {
   const shared = power.usage === "daily" ? changePool(state, creature.team, "dailies", -1) : state;
-  const paid = spend(shared, creature, actionFor(creature, power) ?? power.action);
+  const spent = spend(shared, creature, actionFor(creature, power) ?? power.action);
+  const paid = power.charge ? updateCreature(spent, creature.id, { actions: { standard: false, move: false, minor: false } }) : spent;
   return power.usage ? updateCreature(paid, creature.id, { usedPowers: [...creature.usedPowers, useIdOf(power)] }) : paid;
 }
 

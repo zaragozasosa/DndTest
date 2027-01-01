@@ -53,9 +53,12 @@ export const shiftSquares = (state: GameState, creature: Creature): ReachableSqu
 
 export const isLure = (power: Power): boolean => power.hit.some((effect) => effect.type === "lure");
 
-/** Reachable squares, avoiding opportunity attacks where possible. */
+/** A charge has to go at least this far. */
+const CHARGE_DISTANCE = 2;
+
+/** Reachable squares, avoiding opportunity attacks where possible. With `closerTo`, every step has to get closer to it. */
 export function routesFor(
-  statBlocks: StatBlocks, state: GameState, creature: Creature, speed: number,
+  statBlocks: StatBlocks, state: GameState, creature: Creature, speed: number, closerTo?: Pos,
 ): ReachableSquare[] {
   const cache = new Map<string, string[]>();
   return reachableSquares(state, creature, speed, (pos) => {
@@ -66,7 +69,7 @@ export function routesFor(
       cache.set(key, threats);
     }
     return threats;
-  });
+  }, closerTo);
 }
 
 /** Creatures the active creature can use this power on right now. */
@@ -77,6 +80,9 @@ export function legalTargets(statBlocks: StatBlocks, state: GameState, power: Po
     const caught = new Set(blastsFrom(statBlocks, state, attacker, attacker.pos, power).flatMap((blast) => blast.targets));
     return state.creatures.filter((creature) => caught.has(creature));
   }
+  if (power.charge) {
+    return state.creatures.filter((c) => isAlive(c) && c.team !== attacker.team && stepSquares(statBlocks, state, power, c.id).length > 0);
+  }
   if (!power.moveFirst) return targetsFrom(statBlocks, state, attacker, attacker.pos, power);
   const spots = [attacker.pos, ...reachableSquares(state, attacker, power.moveFirst).map((square) => square.pos)];
   const targets = new Set(spots.flatMap((pos) => targetsFrom(statBlocks, state, attacker, pos, power)));
@@ -85,7 +91,7 @@ export function legalTargets(statBlocks: StatBlocks, state: GameState, power: Po
 
 /**
  * The squares to choose from when using this power on this target: where to step
- * with a "lure" power, or where to attack from with a `moveFirst` power (which
+ * with a "lure" power, or where to attack from with a charge or a `moveFirst` power (which
  * can include staying put), or whose place to take with a `swap` power (or your own
  * square, to stay). Empty for powers that don't involve a choice.
  */
@@ -102,6 +108,11 @@ export function stepSquares(
       (c) => c.id !== creature.id && c.team === creature.team && canMove(c) && isNextTo(state, creature, c.pos),
     );
     return allies.length === 0 ? [] : [stay, ...allies.map(({ pos }) => ({ ...jumpTo(state, creature, pos), path: [pos] }))];
+  }
+  if (power.charge) {
+    const target = state.creatures.find((c) => c.id === targetId)!;
+    return routesFor(statBlocks, state, creature, speedOf(statBlocks, creature), target.pos)
+      .filter(({ pos, path }) => path.length >= CHARGE_DISTANCE && targetsFrom(statBlocks, state, creature, pos, power).includes(target));
   }
   if (!power.moveFirst) return [];
 

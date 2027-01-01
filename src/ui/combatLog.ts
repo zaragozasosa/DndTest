@@ -58,6 +58,7 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
       const squares = `${event.cost} ${event.cost === 1 ? "square" : "squares"}`;
       if (event.continued) return line`${name} keeps moving, ${squares} more.`;
       if (event.spent === "fear") return line`${name} runs away in fear, ${squares}.`;
+      if (event.spent === "charge") return line`${name} charges ${squares}.`;
       return line`${name} ${event.manner === "shift" ? "shifts" : "moves"} ${squares} (${event.spent === "power" ? "part of the attack" : `${event.spent} action`}).`;
     }
     case "attackRolled": {

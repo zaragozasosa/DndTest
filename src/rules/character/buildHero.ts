@@ -45,6 +45,14 @@ export const abilityModifier = (score: number): number => Math.floor((score - 10
 /** From the class, and the ones that were chosen. */
 export const trainedSkillsOf = (character: Character): Skill[] => [...character.class.skills.trained, ...character.trainedSkills];
 
+/** The melee basic attack, with a run first and +1 to hit. */
+function chargeFor({ powers, class: { canCharge } }: Character): HeroPower[] {
+  const attack = canCharge && powers.find((power) => power.basic);
+  if (!attack) return [];
+  const { basic, ...rest } = attack;
+  return [{ ...rest, id: "charge", name: "Charge", charge: true, accuracy: (attack.accuracy ?? 0) + 1 }];
+}
+
 /** Work out all of a character's numbers. */
 export function buildHero(character: Character): Hero {
   const { id, name, level, race, class: characterClass, abilities, armor, shield, feats = [] } = character;
@@ -122,8 +130,9 @@ export function buildHero(character: Character): Hero {
       ...weaponFeats(weapon, "attack"),
       ...(power?.attack?.implement ? implementFeats.map(({ label, attack = 0 }): Bonus => ({ label, type: "feat", value: attack * tier })) : []),
     ]);
+  const powers = [...character.powers, ...chargeFor(character)];
   const attackParts = Object.fromEntries(
-    character.powers.flatMap((power) =>
+    powers.flatMap((power) =>
       power.attack ? [[power.id, attackPartsFor(power.attack.weapon, power.attack.ability, power)]] : [],
     ),
   );
@@ -195,7 +204,7 @@ export function buildHero(character: Character): Hero {
         {}, ...[...features, ...traits, ...feats].map((feature) => feature.grants),
         ...feats.map((feat) => feat.grantsFrom?.(modifiers)), lightBladeDamage > 0 && { lightBladeDamage },
       ) as Features,
-      powers: character.powers.map(powerFor),
+      powers: powers.map(powerFor),
     },
   };
 }

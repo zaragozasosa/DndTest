@@ -171,7 +171,8 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
   const cardFor = (power: Power, usable: boolean): Card => {
     const { statBlockId } = activeCreature(store.state);
     const detail = powerDetail(power, usable);
-    const now = usable ? `${detail.startsWith("Provokes") ? `${detail}.` : ""}${bonusHint(power)}` : "Nobody to target from where you are.";
+    const nobody = power.charge ? "Nobody you can charge from here. You need a clear way to an enemy, and room to move at least 2 squares." : "Nobody to target from where you are.";
+    const now = usable ? `${detail.startsWith("Provokes") ? `${detail}.` : ""}${bonusHint(power)}` : nobody;
     return powerCard(power, heroes[statBlockId]?.attackParts[power.id], now.trim());
   };
 
@@ -408,7 +409,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
       if (typeof store.selection === "object" && store.selection?.maxTargets) {
         return `Click a second target, or ${name} again to attack only them. Esc cancels.`;
       }
-      if (store.selection?.moveFirst) {
+      if (store.selection?.moveFirst || store.selection?.charge) {
         return `Choose where to attack ${name} from. A red ring means a free attack against you. Esc cancels.`;
       }
       if (store.selection?.swap) {
@@ -454,7 +455,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     if (getWinner(state)) return "The battle is over.";
     if (selection && typeof selection !== "string" && !stepTargetId && !store.offer) {
       const detail = powerDetail(selection, true);
-      const warning = detail.startsWith("Provokes") ? `${detail}. ` : "";
+      const warning = detail.startsWith("Provokes") ? `${detail}. ` : selection.charge ? "Ends your turn. " : "";
       const aim = isArea(selection) ? "Tap an area to aim." : selection.target.type === "teleport" ? "Choose a square." : "Choose a target.";
       return `${shortPower(selection)}.\n${warning}${aim}`;
     }

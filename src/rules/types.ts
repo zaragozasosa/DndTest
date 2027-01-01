@@ -160,6 +160,8 @@ export interface Power {
   zone?: ZoneSpec;
   /** Squares you can move before attacking, as part of the same action. */
   moveFirst?: number;
+  /** Run at the target first, getting closer with every square. Nothing else can be done afterwards. */
+  charge?: true;
   /** Name of the weapon that has to be in hand. Leave it out for monsters and spells, which don't track weapons. */
   weapon?: string;
   /** Made with a light blade, for feats that need one. */
@@ -501,8 +503,8 @@ export type GameEvent =
       creatureId: string;
       path: Pos[];
       cost: number;
-      /** "power" means the move was part of an attack, and "fear" that it was forced to run. */
-      spent: "move" | "standard" | "power" | "fear";
+      /** "power" and "charge" mean the move was part of an attack, and "fear" that it was forced to run. */
+      spent: "move" | "standard" | "power" | "charge" | "fear";
       manner: "walk" | "shift";
       /** True for the rest of a move that was taken in parts, or interrupted by an opportunity attack. */
       continued: boolean;

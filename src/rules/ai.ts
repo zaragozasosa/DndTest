@@ -6,7 +6,7 @@ import {
 import { averageDice, maxDice } from "./dice";
 import { attackOutcome } from "./combat/attacks";
 import { cleaveTarget, forcedPath } from "./combat/effects";
-import { blastsFrom, challengerOf, legalNewMoves, legalShifts, opportunityAttackers, routesFor, targetsFrom } from "./combat/legal";
+import { blastsFrom, challengerOf, legalNewMoves, legalShifts, legalTargets, opportunityAttackers, routesFor, stepSquares, targetsFrom } from "./combat/legal";
 import { spendActionPoint, updateCreature, wield } from "./combat/step";
 import { distance, hasConcealment, samePos } from "./grid";
 import { inZone, zoneAffects, zonesEntered } from "./zones";
@@ -114,8 +114,25 @@ function planAction(statBlocks: StatBlocks, state: GameState): Action {
   // With two actions it would rush far ahead of its allies, so it only uses its move.
   const { features } = getStatBlock(statBlocks, creature.statBlockId);
   if (features?.twoActions && !creature.actions.move) return { type: "endTurn", creatureId };
+  const charge = bestCharge(statBlocks, state, creature);
+  if (charge) return { type: "usePower", creatureId, ...charge };
   const to = approach(statBlocks, state, creature);
   return to ? { type: "move", creatureId, to } : { type: "endTurn", creatureId };
+}
+
+/** With nobody in reach, run at whoever it would hurt the most, by the safest way. */
+function bestCharge(
+  statBlocks: StatBlocks, state: GameState, creature: Creature,
+): { powerId: string; targetId: string; to: Pos } | undefined {
+  const power = getStatBlock(statBlocks, creature.statBlockId).powers.filter(isAttack).find(({ charge }) => charge);
+  if (!power) return undefined;
+  return legalTargets(statBlocks, state, power)
+    .flatMap((target) => stepSquares(statBlocks, state, power, target.id).map(({ pos, provokes, hazards }) => ({
+      powerId: power.id, targetId: target.id, to: pos, danger: provokes.length + hazards.length,
+      share: damageShare(statBlocks, state, { ...creature, pos }, power, target, "normal"),
+    })))
+    .sort((a, b) => a.danger - b.danger || b.share - a.share)
+    .map(({ powerId, targetId, to }) => ({ powerId, targetId, to }))[0];
 }
 
 /** A healing power to use on a bloodied or dying ally, or on itself: the first one ready, on whoever is worst off. */
@@ -161,8 +178,9 @@ function bestRaise(
   return undefined;
 }
 
+/** Charging has rules of its own: see bestCharge. */
 const readyAttacks = (statBlocks: StatBlocks, state: GameState, creature: Creature): AttackPower[] =>
-  getStatBlock(statBlocks, creature.statBlockId).powers.filter(isAttack).filter((power) => isReady(state, creature, power));
+  getStatBlock(statBlocks, creature.statBlockId).powers.filter(isAttack).filter((power) => !power.charge && isReady(state, creature, power));
 
 interface AttackPlan {
   how: "stay" | "move" | "shift";

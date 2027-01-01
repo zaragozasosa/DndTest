@@ -117,10 +117,10 @@ const STEPS: Pos[] = [
 /**
  * Every square the creature could end on when moving up to `speed` squares.
  * Paths avoid free attacks and harmful zones where possible, then are as short as possible.
- * `threatsAt` gives the ids of enemies that punish leaving a square.
+ * `threatsAt` gives the ids of enemies that punish leaving a square. With `closerTo`, every step has to get closer to it.
  */
 export function reachableSquares(
-  state: GameState, mover: Creature, speed: number, threatsAt: (pos: Pos) => string[] = () => [],
+  state: GameState, mover: Creature, speed: number, threatsAt: (pos: Pos) => string[] = () => [], closerTo?: Pos,
 ): ReachableSquare[] {
   if (hasCondition(mover, "prone")) return []; // it has to stand up first
   const { map } = state;
@@ -151,6 +151,7 @@ export function reachableSquares(
       const pos = { x: current.pos.x + step.x, y: current.pos.y + step.y };
       const terrain = terrainAt(map, pos);
       if (terrain === "wall") continue;
+      if (closerTo && distance(pos, closerTo) >= distance(current.pos, closerTo)) continue;
 
       // No cutting across the corner of a wall.
       const cutsCorner =

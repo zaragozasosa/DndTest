@@ -3,6 +3,7 @@ import { chainmail, scaleArmor } from "./gear";
 
 export const fighter: CharacterClass = {
   name: "Fighter",
+  canCharge: true,
   baseHp: 15,
   hpPerLevel: 6,
   surges: 9,
@@ -28,6 +29,7 @@ export const fighter: CharacterClass = {
 
 export const rogue: CharacterClass = {
   name: "Rogue",
+  canCharge: true,
   baseHp: 12,
   hpPerLevel: 5,
   surges: 6,
@@ -102,6 +104,7 @@ export const rogue: CharacterClass = {
 
 export const cleric: CharacterClass = {
   name: "Cleric",
+  canCharge: true,
   baseHp: 12,
   hpPerLevel: 5,
   surges: 7,

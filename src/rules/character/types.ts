@@ -87,6 +87,8 @@ export interface ClassTalent {
 }
 
 export interface CharacterClass {
+  /** Adds the Charge action, made with its melee basic attack. Anyone can charge by the book. */
+  canCharge?: true;
   name: string;
   /** Added to the Constitution score at level 1. */
   baseHp: number;
@@ -216,6 +218,7 @@ export interface HeroPower {
   ally?: number;
   /** Squares you can move before attacking, as part of the same action. */
   moveFirst?: number;
+  charge?: true;
   /** Leave out for powers without an attack roll. Attacks are made with a weapon, or cast through an implement. */
   attack?: { weapon?: Weapon; implement?: true; ability: Ability; vs: Defense };
   hit: HeroEffect[];

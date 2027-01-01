@@ -180,12 +180,14 @@ export function powerParts(power: Power, detail: PowerDetail = "full"): [PowerSe
   }
   if (target.type === "teleport") add("Target", `teleport up to ${target.range} squares to a place you can see`);
   if (moveFirst) add("Target", `move ${moveFirst} first`);
+  if (power.charge) add("Target", "first move 2 or more squares, up to your speed, each one closer to the target");
   if (attack && detail !== "seen") add("Attack", `${detail === "full" ? `+${attack.bonus} ` : ""}vs ${DEFENSE_NAMES[attack.vs]}`);
   add(attack ? "Hit" : "Effect", ...hit.map((item) => describeEffect(item, detail)));
   if (riposte) parts[parts.length - 1][1] += ` (+${riposte.attack.bonus} vs AC, ${riposte.hit.map((item) => describeEffect(item)).join(", ")})`;
   if (effect) add("Effect", ...effect.map((item) => `hit or miss, ${describeEffect(item, detail)}`));
   if (invigorating) add("Special", `${invigorating} temporary HP for you if you hit (invigorating)`);
   if (swap) add("Special", "hit or miss, you can switch places with an ally next to you");
+  if (power.charge) add("Special", "ends your turn, unless you spend an action point");
   if (power.safe) add("Special", "doesn't provoke opportunity attacks");
   if (halfOnMiss) add("Miss", "half damage on a miss");
   if (zone?.lasts === "eruption") {

@@ -13,7 +13,7 @@ import { updateCreature, type Step } from "./step";
  */
 export function followPath(
   statBlocks: StatBlocks, state: GameState, moverId: string, path: Pos[],
-  spent: "move" | "standard" | "power" | "fear", manner: "walk" | "shift",
+  spent: "move" | "standard" | "power" | "charge" | "fear", manner: "walk" | "shift",
   continued = false, used = 0, decide?: Decide,
 ): Step {
   let step: Step = { state, events: [] };
@@ -42,7 +42,7 @@ export function followPath(
   for (const pos of path) {
     const mover = getCreature(step.state, moverId);
     used += squareCost(state.map, pos);
-    if (manner === "walk" && (spent === "move" || spent === "standard") && used > speedOf(statBlocks, mover)) {
+    if (manner === "walk" && (spent === "move" || spent === "standard" || spent === "charge") && used > speedOf(statBlocks, mover)) {
       logWalked();
       return { ...step, events: [...step.events, { type: "stopped", creatureId: moverId }] };
     }

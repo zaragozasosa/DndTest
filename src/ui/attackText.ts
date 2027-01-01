@@ -15,7 +15,9 @@ export function shortPower(power: Power): string {
 export function situation({ state, statBlocks }: BattleStore, power: Power, target: Creature): string {
   if (!isAttack(power)) return "";
   const attacker = activeCreature(state);
-  const { advantage, bonuses } = attackBonus(statBlocks, state, attacker, power, target, "normal");
+  const { advantage, bonuses: all } = attackBonus(statBlocks, state, attacker, power, target, "normal");
+  // What is in the way from here won't matter after running there.
+  const bonuses = power.charge ? all.filter(({ label }) => !/^(superior )?cover/.test(label)) : all;
   const sneak = sneakAttackDice(statBlocks, attacker, advantage);
   const damage = damageBonus(statBlocks, attacker, power, advantage);
   return [
