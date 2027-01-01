@@ -16,7 +16,7 @@ export const cultists: StatBlock[] = [
     maxHp: 96,
     defenses: { ac: 15, fortitude: 14, reflex: 13, will: 15 },
     resist: { psychic: 5 },
-    perception: 14,
+    perception: 15,
     speed: 5,
     initiativeMod: 2,
     features: {
@@ -64,7 +64,7 @@ export const cultists: StatBlock[] = [
     defenses: { ac: 15, fortitude: 15, reflex: 13, will: 13 },
     vulnerable: { radiant: 5 },
     resist: { psychic: 5 },
-    perception: 14,
+    perception: 15,
     speed: 6,
     initiativeMod: 2,
     tentacles: true,
@@ -113,7 +113,7 @@ export const cultists: StatBlock[] = [
     role: "controller",
     maxHp: 42,
     defenses: { ac: 16, fortitude: 13, reflex: 15, will: 16 },
-    perception: 14,
+    perception: 15,
     speed: 6,
     initiativeMod: 2,
     powers: [
@@ -219,7 +219,6 @@ export const cultists: StatBlock[] = [
     role: "artillery",
     maxHp: 22,
     defenses: { ac: 13, fortitude: 12, reflex: 14, will: 12 },
-    perception: 14,
     speed: 6,
     initiativeMod: 3,
     powers: [

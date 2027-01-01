@@ -62,7 +62,7 @@ export const goblins: StatBlock[] = [
     defenses: { ac: 16, fortitude: 17, reflex: 14, will: 15 },
     // His greasy furs. By the book, goblins have no weakness.
     vulnerable: { fire: 5 },
-    perception: 14,
+    perception: 15,
     speed: 6,
     initiativeMod: 2,
     features: { goblinTactics: true, leadership: { range: 5, bonus: 2 } },
@@ -96,7 +96,6 @@ export const goblins: StatBlock[] = [
     role: "artillery",
     maxHp: 22,
     defenses: { ac: 13, fortitude: 12, reflex: 14, will: 12 },
-    perception: 14,
     speed: 6,
     initiativeMod: 3,
     features: { goblinTactics: true },

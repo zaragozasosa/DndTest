@@ -102,8 +102,8 @@ remembers the choices in `localStorage`, but not battles.
   The button comes first when it can be used, and otherwise says what is missing.
   While choosing a move, a crossed-out eye marks the squares that could hide them from at least half of the enemies within 5 squares.
   A hidden hero has a dashed outline, and the enemies that can't see them have a crossed-out eye.
-  They hide from each enemy separately, with one Stealth roll against 13, or 14 for
-  sharp-eyed monsters (`perception`, our own numbers).
+  They hide from each enemy separately, with one Stealth roll against 13, or 15 for
+  bosses (`perception`, our own numbers).
   Behind a wall, enemies still know which square the hero is in, and just walk around it (our own simplification). In a thicket they
   can't target the hero. Each one that could attack them this turn rolls Perception against that Stealth roll, with a minor action. If it finds
   nothing, it attacks someone else, uses an area attack where the hero hid, or walks there. Walking into the hero finds them too.
