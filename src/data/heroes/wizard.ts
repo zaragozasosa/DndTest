@@ -12,7 +12,7 @@ export const wizard: Character = {
   race: eladrin,
   class: wizardClass,
   // Includes the eladrin's +2 Intelligence and +2 Dexterity.
-  abilities: { str: 8, con: 14, dex: 12, int: 18, wis: 14, cha: 10 },
+  abilities: { str: 8, con: 12, dex: 14, int: 18, wis: 16, cha: 10 },
   racialBonus: "dex",
   trainedSkills: ["history", "insight", "nature", "perception"],
   armor: clothArmor,

@@ -24,7 +24,7 @@ export const rogue: Character = {
   race: halfling,
   class: rogueClass,
   // Includes the halfling's +2 Dexterity and +2 Charisma.
-  abilities: { str: 10, con: 14, dex: 18, int: 8, wis: 12, cha: 16 },
+  abilities: { str: 10, con: 14, dex: 18, int: 8, wis: 13, cha: 16 },
   racialBonus: "cha",
   trainedSkills: ["acrobatics", "athletics", "dungeoneering", "perception"],
   build: "artful-dodger",

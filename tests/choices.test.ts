@@ -36,9 +36,9 @@ it("has the default party we chose", () => {
   }));
   expect(chosen).toEqual({
     fighter: ["16 14 13 10 14 8", "Longsword", undefined, "toughness", "weapon-focus"],
-    rogue: ["10 14 16 8 12 14", "Dagger", "artful-dodger", "backstabber"],
+    rogue: ["10 14 16 8 13 14", "Dagger", "artful-dodger", "backstabber"],
     cleric: ["16 10 10 12 16 10", "Warhammer", "healers-lore", "battle-healer"],
-    wizard: ["8 14 10 16 14 10", "Quarterstaff", undefined, "unarmored-agility"],
+    wizard: ["8 12 12 16 16 10", "Quarterstaff", undefined, "unarmored-agility"],
   });
 });
 
@@ -97,5 +97,12 @@ it("explains what is wrong, and ignores saved choices that make no sense", () =>
   expect(problemsWith(fighter, { ...choices, feats: ["toughness", "shield-push", "action-surge"] })).toHaveLength(1);
   for (const saved of [undefined, null, {}, { ...choices, scores: { str: 99 } }]) {
     expect(readChoices(fighter, saved)).toBeNull();
+  }
+});
+
+it("starts every hero with legal choices and no points left to spend", () => {
+  for (const options of Object.values(heroOptions)) {
+    const choices = defaultChoices(options);
+    expect([options.character.id, pointsLeft(choices.scores), problemsWith(options, choices)]).toEqual([options.character.id, 0, []]);
   }
 });
