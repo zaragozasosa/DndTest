@@ -7,7 +7,7 @@ const KEY = "dnd-house-rules-seen";
 const RULES: [title: string, text: string][] = [
   ["Daily powers and action points", "The whole party shares one of each per fight."],
   ["Healing surges", "Not counted. Only the healing powers themselves run out."],
-  ["Monster knowledge", "Checked for you when a fight starts. A natural 20 always reveals its powers, weaknesses and resistances."],
+  ["Knowledge checks", "Rolled automatically at the start of the fight. Right-click an enemy, or hold it on a phone, to see what you found out."],
   ["Hiding", "Stealth is rolled against a fixed number, and enemies always know which square you are in."],
   ["Switching weapons", "Takes a single minor action."],
   ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you."],
