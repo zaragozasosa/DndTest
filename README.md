@@ -12,6 +12,8 @@ TypeScript, Phaser and Vite. There is no backend, and only the party is saved, i
 | `npm test` | Run the rules tests |
 | `npm run build` | Type-check and build a static site into `dist/` |
 
+Every push to `main` also publishes the game to GitHub Pages: https://zaragozasosa.github.io/DndTest/
+
 ## Layout
 
 ```
