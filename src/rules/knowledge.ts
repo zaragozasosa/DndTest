@@ -5,7 +5,7 @@ import type { Creature, DamageType, Defense, GameEvent, GameState, Knowledge, Kn
 
 /** The check needed to know what it is. */
 export const TYPE_DC = 15;
-/** The check needed to know its powers too. Our own rule: it also gives its defenses. */
+/** The check needed to know its powers too. No check gives its defenses: you learn those by attacking. */
 export const POWERS_DC = 20;
 /** The check needed to know its weaknesses and resistances as well. */
 export const WEAKNESSES_DC = 25;
@@ -18,11 +18,8 @@ export const knowsType = (state: GameState, statBlockId: string): boolean => abo
 export const knowsStats = (state: GameState, statBlockId: string): boolean => about(state, statBlockId).best >= POWERS_DC;
 export const knowsPower = (state: GameState, statBlockId: string, powerId: string): boolean =>
   knowsStats(state, statBlockId) || about(state, statBlockId).powers.includes(powerId);
-/** What the party knows about one of its defenses. The exact number has the same min and max. */
-export function knownDefense(state: GameState, { id, defenses }: StatBlock, defense: Defense): Range {
-  if (knowsStats(state, id)) return { min: defenses[defense], max: defenses[defense] };
-  return about(state, id).defenses[defense] ?? {};
-}
+/** What hits and misses have shown about one of its defenses. The exact number has the same min and max. */
+export const knownDefense = (state: GameState, { id }: StatBlock, defense: Defense): Range => about(state, id).defenses[defense] ?? {};
 export function knowsDefense(state: GameState, statBlock: StatBlock, defense: Defense): boolean {
   const { min, max } = knownDefense(state, statBlock, defense);
   return min !== undefined && min === max;
@@ -37,7 +34,7 @@ export const knowsDamageType = (state: GameState, statBlockId: string, type: Dam
 const bestSkill = (skills: Skill[], bonuses: Record<Skill, number>): Skill =>
   skills.reduce((best, skill) => (bonuses[skill] > bonuses[best] ? skill : best));
 
-/** The result that counts for the party. Our own rule: a natural 20 is at least enough to know everything. */
+/** The result that counts for the party. Our own rule: a natural 20 always gives everything a check can. */
 export const bestResult = (rolls: KnowledgeRoll[]): number =>
   Math.max(...rolls.map(({ total, natural20 }) => (natural20 ? Math.max(total, WEAKNESSES_DC) : total)));
 

@@ -485,13 +485,14 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  /** If it's a monster's turn, play its next action after a short pause. */
+  /** If it's a monster's turn, play its next action after a short pause. It waits while the player is reading something. */
   private queueMonsterAction(): void {
     if (this.monsterWaiting || this.store.offer || this.store.controller !== "ai") return;
     this.monsterWaiting = true;
     this.time.delayedCall(MONSTER_DELAY_MS, () => {
       this.monsterWaiting = false;
-      this.store.playMonsterAction();
+      if (document.querySelector("dialog[open]")) this.queueMonsterAction();
+      else this.store.playMonsterAction();
     });
   }
 

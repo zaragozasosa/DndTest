@@ -5,8 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DND</title>
     <link rel="icon" href="data:," />
+    <style>
+      /* Here and not in style.css, so it shows before anything else has loaded. */
+      html { background: #171a21; }
+      #loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; padding: 24px; color: #e8e6e1; font: 18px/1.4 system-ui, sans-serif; text-align: center; animation: loading-appear 0.2s 0.25s both; }
+      #loading span { width: 180px; height: 6px; margin: auto; overflow: hidden; border-radius: 3px; background: #3d4350; }
+      #loading span::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #f2c14e; animation: loading-slide 1.2s ease-in-out infinite alternate; }
+      #loading.failed span { display: none; }
+      @keyframes loading-appear { from { opacity: 0; } }
+      @keyframes loading-slide { to { transform: translateX(150%); } }
+    </style>
+    <script>
+      // The game itself is a single script. If it can't be downloaded, say so instead of loading forever.
+      addEventListener("error", ({ target }) => {
+        const loading = document.getElementById("loading");
+        if (!loading || target.tagName !== "SCRIPT") return;
+        loading.className = "failed";
+        loading.firstElementChild.textContent = "The game couldn't load. Check your connection and refresh the page.";
+      }, true);
+    </script>
   </head>
   <body class="choosing">
+    <div id="loading" role="status"><p>Loading the game...</p><span></span></div>
     <section id="tutorial" aria-labelledby="tutorial-title" hidden>
       <h1 id="tutorial-title">Tutorial</h1>
       <p>Four fights to learn the game. Each one adds something new, so it's best to play them in order.</p>
@@ -100,9 +120,20 @@
     <dialog id="map-guide" aria-labelledby="map-guide-title">
       <header>
         <h2 id="map-guide-title">How to read the map</h2>
+        <button id="open-house-rules" type="button">Changes from 4e</button>
         <button id="map-guide-close" type="button">Close</button>
       </header>
       <ul id="map-guide-list"></ul>
+    </dialog>
+    <dialog id="house-rules" aria-labelledby="house-rules-title">
+      <header>
+        <h2 id="house-rules-title">Changes from 4e</h2>
+      </header>
+      <ul id="house-rules-list"></ul>
+      <footer>
+        <p>To read this again, use the ? button.</p>
+        <button id="house-rules-close" class="primary" type="button">Got it</button>
+      </footer>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

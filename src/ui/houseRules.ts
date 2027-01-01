@@ -1,0 +1,43 @@
+import { group } from "./characterSheet";
+import { byId, element } from "./dom";
+
+const KEY = "dnd-house-rules-seen";
+
+/** What someone who knows 4e wouldn't expect. Keep it short: README.md has the whole story. */
+const RULES: [title: string, text: string][] = [
+  ["Daily powers and action points", "The whole party shares one of each per fight."],
+  ["Healing surges", "Not counted. Only the healing powers themselves run out."],
+  ["Monster knowledge", "Checked for you when a fight starts. A natural 20 always reveals its powers, weaknesses and resistances."],
+  ["Hiding", "Stealth is rolled against a fixed number, and enemies always know which square you are in."],
+  ["Switching weapons", "Takes a single minor action."],
+  ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you."],
+  ["Dying", "HP stops at 0, and enemies leave dying heroes alone."],
+  ["Not in the game", "Saving throws, long range, charge, bull rush, grab, aid another, total defense, delay and ready."],
+];
+
+function wasSeen(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The list of changes from 4e. It opens by itself in the first fight, and from the "?" guide after that. */
+export function setupHouseRules(): void {
+  const dialog = byId("house-rules") as HTMLDialogElement;
+  byId("house-rules-list").replaceChildren(...RULES.map(([title, text]) => group("li", "", element("strong", title), element("p", text))));
+  byId("house-rules-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    try {
+      localStorage.setItem(KEY, "yes");
+    } catch {
+      // It will just show up again next time.
+    }
+  });
+  byId("open-house-rules").addEventListener("click", () => {
+    (byId("map-guide") as HTMLDialogElement).close();
+    dialog.showModal();
+  });
+  if (!wasSeen()) dialog.showModal();
+}

@@ -37,13 +37,12 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
     const { name } = getStatBlock(store.statBlocks, event.statBlockId);
     const rolls = listed(event.rolls.map(({ creatureId, skill, total, natural20 }) => line`${who(creatureId)} ${String(total)} (${SKILL_NAMES[skill]}${natural20 ? ", natural 20!" : ""})`));
     const best = bestResult(event.rolls);
-    // Everyone can see what an object does, so only its defenses are left to learn.
+    // Everyone can see what an object does, so only its weaknesses are left to learn.
     const isObject = store.state.creatures.some(({ statBlockId, object }) => object && statBlockId === event.statBlockId);
     let learned = "You don't recognize it.";
-    if (isObject && best < POWERS_DC) learned = "You don't know its defenses.";
-    else if (best >= WEAKNESSES_DC) learned = `You know its ${isObject ? "" : "powers, "}defenses, weaknesses and resistances.`;
-    else if (isObject) learned = "You know its defenses.";
-    else if (best >= POWERS_DC) learned = "You know its powers and defenses.";
+    if (best >= WEAKNESSES_DC) learned = `You know its ${isObject ? "" : "powers, "}weaknesses and resistances.`;
+    else if (isObject) learned = "You don't know its weaknesses.";
+    else if (best >= POWERS_DC) learned = "You know its powers.";
     else if (best >= TYPE_DC) learned = "You know what it is.";
     return line`${element("strong", name, "monsters")}: ${rolls}. ${learned}`;
   }

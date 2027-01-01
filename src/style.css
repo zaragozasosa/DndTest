@@ -446,7 +446,7 @@ button:hover:enabled:not([aria-disabled="true"]) {
   text-underline-offset: 3px;
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide) {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules) {
   width: min(960px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
@@ -456,16 +456,16 @@ button:hover:enabled:not([aria-disabled="true"]) {
   color: var(--text);
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide)[open] {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules)[open] {
   display: flex;
   flex-direction: column;
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide)::backdrop {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules)::backdrop {
   background: rgb(0 0 0 / 60%);
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide) header {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules) header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -474,7 +474,7 @@ button:hover:enabled:not([aria-disabled="true"]) {
   border-bottom: 1px solid #3d4350;
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide) h2 {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules) h2 {
   margin: 0;
   font-size: 22px;
   line-height: 1.2;
@@ -491,7 +491,7 @@ button:hover:enabled:not([aria-disabled="true"]) {
   color: var(--muted);
 }
 
-:is(#monster-sheet, #power-card, #map-guide) header button {
+:is(#monster-sheet, #power-card, #map-guide, #house-rules) header button {
   margin-left: auto;
 }
 
@@ -501,14 +501,14 @@ button:hover:enabled:not([aria-disabled="true"]) {
   margin-left: auto;
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide) header button {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules) header button {
   padding: 4px 12px;
   border: 2px solid #3d4350;
   background: #2b303b;
   color: var(--text);
 }
 
-:is(#sheet, #monster-sheet, #power-card, #map-guide) header button[aria-pressed="true"] {
+:is(#sheet, #monster-sheet, #power-card, #map-guide, #house-rules) header button[aria-pressed="true"] {
   border-color: var(--accent);
 }
 
@@ -553,8 +553,39 @@ button:hover:enabled:not([aria-disabled="true"]) {
   margin: 0;
 }
 
-#map-guide {
+:is(#map-guide, #house-rules) {
   width: min(520px, calc(100vw - 32px));
+}
+
+#map-guide header button + button {
+  margin-left: 0;
+}
+
+#house-rules-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 20px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#house-rules-list strong {
+  color: var(--accent);
+}
+
+#house-rules footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid #3d4350;
+  color: var(--muted);
+}
+
+#house-rules .primary {
+  flex: none;
 }
 
 #map-guide-list {
@@ -690,8 +721,8 @@ body.choosing {
   display: block;
 }
 
-body.choosing > :not(#tutorial, #party) {
-  display: none;
+body.choosing > :not(#tutorial, #party, #loading) {
+  display: none !important; /* phones force some of them to show */
 }
 
 #tutorial {

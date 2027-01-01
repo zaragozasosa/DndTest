@@ -50,7 +50,7 @@ describe("monster knowledge", () => {
     ]);
   });
 
-  it("tells you what it is at 15, its powers and defenses at 20, and its weaknesses at 25", () => {
+  it("tells you what it is at 15, its powers at 20, and its weaknesses at 25, but never its defenses", () => {
     const start = battle({ fighter: [3, 3], g1: [4, 3] });
     const known = (best: number) => {
       const state = withCheck(start, best);
@@ -58,11 +58,11 @@ describe("monster knowledge", () => {
     };
     expect([14, 15, 19, 20, 24, 25].map(known)).toEqual([
       [false, false, false, false], [true, false, false, false], [true, false, false, false],
-      [true, true, true, false], [true, true, true, false], [true, true, true, true],
+      [true, true, false, false], [true, true, false, false], [true, true, false, true],
     ]);
   });
 
-  it("tells you everything on a natural 20, however low the bonus", () => {
+  it("tells you all a check can on a natural 20, however low the bonus", () => {
     const { map, spawns } = battles.find((battle) => battle.id === "crypt")!;
     for (let seed = 1; seed < 500; seed++) {
       const { state, events } = startBattle(statBlocks, map, spawns, seed);

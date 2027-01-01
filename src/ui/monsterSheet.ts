@@ -75,7 +75,8 @@ export function setupMonsterSheet(store: BattleStore): (creatureId: string) => v
     const ward = wardBonus(statBlocks, state, creature);
     if (ward > 0) others.push({ name: "Protected by crystals", text: `${signed(ward)} to all defenses. Goes down with each crystal you destroy.` });
     const powers = group("section", "", element("h3", "Powers"), group("ul", "entries powers", ...entries));
-    if (!all) powers.append(element("p", "You learn what each of its powers does when it uses it, and more about its defenses each time you attack them.", "detail"));
+    const defensesTip = "more about its defenses each time you attack them";
+    powers.append(element("p", all ? `You learn ${defensesTip}.` : `You learn what each of its powers does when it uses it, and ${defensesTip}.`, "detail"));
 
     byId("monster-sheet-content").replaceChildren(
       group("div", "", group("section", "", element("h3", "What you know"), table)),

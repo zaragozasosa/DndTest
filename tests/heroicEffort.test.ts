@@ -59,7 +59,7 @@ describe("Heroic Effort", () => {
   });
 
   it("isn't offered when you already know it can't help", () => {
-    const known = { ...start, knowledge: { "goblin-raider": { best: 20, powers: [], defenses: {}, damageTypes: [] } } };
+    const known = { ...start, knowledge: { "goblin-raider": { best: 0, powers: [], defenses: { ac: { min: 15, max: 15 } }, damageTypes: [] } } };
     for (const { rolls, offers } of tries(known, swing, false)) {
       expect(offers).toHaveLength(rolls[0].roll !== 1 && rolls[0].total >= 11 && rolls[0].total < 15 ? 1 : 0);
     }

@@ -14,6 +14,7 @@ import { setupCharacterSheet } from "./ui/characterSheet";
 import { setupCombatLog } from "./ui/combatLog";
 import { setupDecision } from "./ui/decision";
 import { byId } from "./ui/dom";
+import { setupHouseRules } from "./ui/houseRules";
 import { setupMapGuide } from "./ui/mapGuide";
 import { setupMonsterSheet } from "./ui/monsterSheet";
 import { battleFromAddress, setupNavigation } from "./ui/navigation";
@@ -22,6 +23,7 @@ import { setupSidebar } from "./ui/sidebar";
 import { setupTabs } from "./ui/tabs";
 import { setupTutorial } from "./ui/tutorial";
 
+byId("loading").remove();
 const battle = battleFromAddress(battles);
 if (battle) {
   setupParty(heroOptions, battle, (heroes) => begin(battle, heroes));
@@ -52,6 +54,7 @@ function begin(battle: Battle, heroes: Record<string, Hero>): void {
   });
   const scene = new BattleScene(store, openSheet);
   setupMapGuide((id) => mapPicture(scene, id));
+  setupHouseRules();
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: "map",

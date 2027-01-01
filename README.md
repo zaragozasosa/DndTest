@@ -85,7 +85,7 @@ remembers the choices in `localStorage`, but not battles.
 - Heroes hold one weapon at a time, and switching takes a minor action. With a ranged weapon out they can't make
   opportunity attacks or help flank. By the book, a swap costs more, and they could still punch
 - Monster knowledge: when a battle starts, every hero rolls once for each kind of monster, and the best
-  roll counts. A monster can allow several skills, and each hero uses their best one. 15 tells you what it is, 20 its powers and (our own rule) defenses, and 25 its weaknesses and resistances. A natural 20 tells you everything (our own rule). You also
+  roll counts. A monster can allow several skills, and each hero uses their best one. 15 tells you what it is, 20 its powers, and 25 its weaknesses and resistances. A natural 20 tells you all of that (our own rule). No check gives its defenses. You also
   learn powers when they are used, and your hits and misses narrow its defenses down ("12 to 14"). Click a monster in the turn order to see it all.
   Without the 20, a power you have seen only shows its range, damage type and effects. Attack bonuses and
   HP are never shown, only whether they are bloodied. The code is in `src/rules/knowledge.ts`
@@ -101,7 +101,7 @@ remembers the choices in `localStorage`, but not battles.
   They hide from each enemy separately, with one Stealth roll against 12, or 14 for
   sharp-eyed monsters (`perception`, our own numbers). Enemies still know which square the hero is in, and don't search for them (our own simplification)
 - Goblin Tactics: a goblin shifts 1 square when a melee attack misses it, to get away or to flank, once per round
-- The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the defenses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
+- The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the weaknesses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
   defenses until it's destroyed (crystals are spawned with `object: true`). His eruptions go off at the start of his next turn, and once
   bloodied he turns into another stat block (`transforms`, in `src/rules/combat/transform.ts`)
 - The crypt: skeletons leave bones, which the necromancer raises with a minor action unless someone stands on them. The
@@ -126,6 +126,8 @@ remembers the choices in `localStorage`, but not battles.
 - Encounter powers to choose instead of the default ones: Hack and Hew (invigorating), King's Castle, Cause Fear
 - Temporary HP
 - Phones have their own layout: tabs for the actions, turn order and log, and a second tap to confirm moves and attacks
+- A list of changes from 4e (`src/ui/houseRules.ts`) opens in the first fight, and from the "?" button after that. Keep it up to date when a
+  rule changes. Enemies wait while any window is open
 - Power details: right-click an action, or hold it on a touch screen
 - Map zoom: mouse wheel, pinching or buttons. On phones, the map fills half the screen and starts zoomed in. Drag or use the arrow keys to move around. When zoomed in, the view follows
   the action if it is off screen
