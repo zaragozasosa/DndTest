@@ -1,10 +1,14 @@
 import type * as Phaser from "phaser";
-import { byId } from "../ui/dom";
-import { centerToShow, fitZoom, limitView, screenToMap, zoomAt, type Point, type Size, type View } from "./viewport";
+import { byId, isPhone } from "../ui/dom";
+import { centerToShow, fillZoom, fitZoom, limitView, screenToMap, zoomAt, type Point, type Size, type View } from "./viewport";
 
 const BUTTON_ZOOM = 1.3;
 const WHEEL_ZOOM = 0.0015;
 const GLIDE_MS = 300;
+/** On phones, the map starts filling its panel, with squares at least this big. */
+const FINGER_SIZE = 32;
+/** How much of the wall around every map to leave out, in squares. */
+const TRIM = 0.75;
 /** How far the mouse can wander during a click before it counts as dragging. */
 const DRAG_DISTANCE = 6;
 const ARROWS: Record<string, Point> = {
@@ -19,21 +23,32 @@ export class MapCamera {
   /** Showing the whole map, and keeping it that way if the window changes size. */
   private fitted = true;
   private press: { start: Point; last: Point; dragging: boolean } | null = null;
+  /** Two fingers on the screen: how far apart, and the point between them. */
+  private pinch: { distance: number; middle: Point } | null = null;
+  /** The corner of the map that the view starts from. */
+  private corner: Point;
   private glide: { tween: Phaser.Tweens.Tween; done: () => void } | null = null;
 
   /**
    * `tile` is the size of a square. `click`, `rightClick` and `hover` get a point on the map, and
-   * `zoom` runs whenever the zoom changes.
+   * `zoom` runs whenever the zoom changes. `start` is what to look at if the whole map doesn't fit.
    */
   constructor(
-    private scene: Phaser.Scene, map: Size, private tile: number,
+    private scene: Phaser.Scene, map: Size, private tile: number, start: Point,
     private on: {
       click: (point: Point, touch: boolean) => void; rightClick: (point: Point) => void; hover: (point: Point) => void; zoom: (zoom: number) => void;
     },
   ) {
     const { width, height } = scene.scale;
-    this.view = { screen: { width, height }, map, center: { x: 0, y: 0 }, zoom: 0 };
+    const trim = TRIM * tile;
+    this.corner = { x: trim, y: trim };
+    const visible = { width: map.width - 2 * trim, height: map.height - 2 * trim };
+    this.view = { screen: { width, height }, map: visible, center: { x: 0, y: 0 }, zoom: 0 };
     this.fit();
+    if (isPhone()) {
+      const comfortable = Math.max(fillZoom(this.view.screen, visible), (FINGER_SIZE * window.devicePixelRatio) / tile);
+      this.show({ ...this.view, center: { x: start.x - trim, y: start.y - trim }, zoom: comfortable });
+    }
 
     scene.scale.on("resize", ({ width, height }: Size) => {
       this.view = { ...this.view, screen: { width, height } };
@@ -42,15 +57,17 @@ export class MapCamera {
     });
 
     const { input } = scene;
+    input.addPointer(1); // for the second finger
     input.on("pointerdown", ({ x, y, button }: Phaser.Input.Pointer) => {
-      if (button === 0) this.press = { start: { x, y }, last: { x, y }, dragging: false };
+      if (input.pointer1.isDown && input.pointer2.isDown) this.press = null;
+      else if (button === 0) this.press = { start: { x, y }, last: { x, y }, dragging: false };
     });
     input.on("pointermove", (pointer: Phaser.Input.Pointer) => this.onMove(pointer));
     input.on("pointerup", ({ x, y, button, wasTouch }: Phaser.Input.Pointer) => {
       const { press } = this;
       if (button !== 0 || !press) return;
       this.press = null;
-      const point = screenToMap(this.view, { x, y });
+      const point = this.toMap({ x, y });
       if (press.dragging) this.on.hover(point);
       else this.on.click(point, wasTouch);
     });
@@ -61,12 +78,12 @@ export class MapCamera {
       event.preventDefault();
       this.press = null; // a long press on a touch screen isn't a click too
       const scale = canvas.width / canvas.clientWidth;
-      this.on.rightClick(screenToMap(this.view, { x: event.offsetX * scale, y: event.offsetY * scale }));
+      this.on.rightClick(this.toMap({ x: event.offsetX * scale, y: event.offsetY * scale }));
     });
     input.on("wheel", (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
       const at = { x: pointer.x, y: pointer.y };
       this.zoomTo(this.view.zoom * Math.exp(-dy * WHEEL_ZOOM), at);
-      this.on.hover(screenToMap(this.view, at));
+      this.on.hover(this.toMap(at));
     });
 
     byId("zoom-in").addEventListener("click", () => this.zoomTo(this.view.zoom * BUTTON_ZOOM));
@@ -84,6 +101,12 @@ export class MapCamera {
     });
   }
 
+  /** The point of the map under a point of the screen. */
+  private toMap(point: Point): Point {
+    const { x, y } = screenToMap(this.view, point);
+    return { x: x + this.corner.x, y: y + this.corner.y };
+  }
+
   /** Twice the normal size, on any kind of screen. */
   private get maxZoom(): number {
     return 2 * window.devicePixelRatio;
@@ -99,7 +122,8 @@ export class MapCamera {
    */
   bringIntoView(points: Point[], done: () => void): boolean {
     if (this.press?.dragging) return false;
-    const to = centerToShow(this.view, points, this.tile / 2, this.maxZoom);
+    const inView = points.map(({ x, y }) => ({ x: x - this.corner.x, y: y - this.corner.y }));
+    const to = centerToShow(this.view, inView, this.tile / 2, this.maxZoom);
     if (!to) return false;
     this.stopGlide();
     const moving = { ...this.view.center };
@@ -127,9 +151,23 @@ export class MapCamera {
     glide.done();
   }
 
-  private onMove({ x, y }: Phaser.Input.Pointer): void {
+  /** Zoom by how far the fingers spread, and move along with them. */
+  private onPinch({ pointer1: a, pointer2: b }: Phaser.Input.InputPlugin): void {
+    const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const { pinch } = this;
+    this.pinch = { distance, middle };
+    if (!pinch) return;
+    this.zoomTo((this.view.zoom * distance) / pinch.distance, pinch.middle);
+    this.moveBy((pinch.middle.x - middle.x) / this.view.zoom, (pinch.middle.y - middle.y) / this.view.zoom);
+  }
+
+  private onMove({ x, y, wasTouch }: Phaser.Input.Pointer): void {
+    const { input } = this.scene;
+    if (input.pointer1.isDown && input.pointer2.isDown) return this.onPinch(input);
+    this.pinch = null;
     const { press } = this;
-    if (!press) return this.on.hover(screenToMap(this.view, { x, y }));
+    if (!press) return wasTouch ? undefined : this.on.hover(this.toMap({ x, y }));
     const far = Math.hypot(x - press.start.x, y - press.start.y) > DRAG_DISTANCE * window.devicePixelRatio;
     // With the whole map showing there is nowhere to drag it, so it is still a click.
     if (!press.dragging && far && !this.fitted) {
@@ -161,7 +199,7 @@ export class MapCamera {
     const { zoom: before } = this.view;
     this.view = limitView(view, this.maxZoom);
     const { center, zoom, screen, map } = this.view;
-    this.scene.cameras.main.setZoom(zoom).centerOn(center.x, center.y);
+    this.scene.cameras.main.setZoom(zoom).centerOn(center.x + this.corner.x, center.y + this.corner.y);
 
     this.fitted = zoom <= fitZoom(screen, map) * 1.001;
     (byId("zoom-in") as HTMLButtonElement).disabled = zoom >= this.maxZoom * 0.999;

@@ -26,6 +26,8 @@ body {
 }
 
 #map {
+  grid-row: 1;
+  grid-column: 1;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -75,29 +77,34 @@ body {
   color: var(--text);
 }
 
-#terrain-label {
-  position: absolute;
-  left: 12px;
-  /* Clear of the zoom buttons. */
-  max-width: calc(100% - 200px);
-  white-space: pre-line;
-  bottom: 12px;
+/* Over the bottom of the map. On phones, it goes below it instead. */
+#map-footer {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: end;
   z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  padding: 10px;
+  pointer-events: none;
+}
+
+#terrain-label {
+  white-space: pre-line;
   margin: 0;
   padding: 6px 10px;
   border-radius: 6px;
   background: var(--panel);
   font-size: 14px;
-  pointer-events: none;
 }
 
 #map-controls {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 1;
   display: flex;
   gap: 4px;
+  margin-left: auto;
+  pointer-events: auto;
 }
 
 #map-controls button {
@@ -194,7 +201,7 @@ ol {
   content: none;
 }
 
-#action-point {
+#turn-controls .action-point {
   padding: 0 8px;
   border: 1px solid var(--accent);
   background: none;
@@ -202,7 +209,7 @@ ol {
   font-size: 14px;
 }
 
-#action-point.confirming {
+#turn-controls .action-point.confirming {
   background: var(--accent);
   color: #1c1a14;
   font-weight: 600;
@@ -226,7 +233,7 @@ button {
   cursor: pointer;
 }
 
-button:hover:enabled {
+button:hover:enabled:not([aria-disabled="true"]) {
   filter: brightness(1.1);
 }
 
@@ -260,6 +267,11 @@ button:hover:enabled {
   background: #2b303b;
   color: var(--text);
   text-align: left;
+  /* Holding one opens its card, instead of selecting its text. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 
 /* The colors 4e power cards use. */
@@ -284,10 +296,25 @@ button:hover:enabled {
   border-color: var(--target);
 }
 
-#powers button:disabled {
+#powers button[aria-disabled="true"] {
   background: none;
   color: var(--muted);
   cursor: default;
+}
+
+#powers-tip {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#powers-tip::before {
+  content: "Right-click an action for all its details.";
+}
+
+@media (hover: none) {
+  #powers-tip::before {
+    content: "Hold an action for all its details.";
+  }
 }
 
 :focus-visible {
@@ -414,7 +441,7 @@ button:hover:enabled {
   text-underline-offset: 3px;
 }
 
-:is(#sheet, #monster-sheet, #map-guide) {
+:is(#sheet, #monster-sheet, #power-card, #map-guide) {
   width: min(960px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
@@ -424,16 +451,16 @@ button:hover:enabled {
   color: var(--text);
 }
 
-:is(#sheet, #monster-sheet, #map-guide)[open] {
+:is(#sheet, #monster-sheet, #power-card, #map-guide)[open] {
   display: flex;
   flex-direction: column;
 }
 
-:is(#sheet, #monster-sheet, #map-guide)::backdrop {
+:is(#sheet, #monster-sheet, #power-card, #map-guide)::backdrop {
   background: rgb(0 0 0 / 60%);
 }
 
-:is(#sheet, #monster-sheet, #map-guide) header {
+:is(#sheet, #monster-sheet, #power-card, #map-guide) header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -442,7 +469,7 @@ button:hover:enabled {
   border-bottom: 1px solid #3d4350;
 }
 
-:is(#sheet, #monster-sheet, #map-guide) h2 {
+:is(#sheet, #monster-sheet, #power-card, #map-guide) h2 {
   margin: 0;
   font-size: 22px;
   line-height: 1.2;
@@ -454,12 +481,12 @@ button:hover:enabled {
   font-size: 15px;
 }
 
-:is(#sheet-summary, #monster-sheet-summary),
+:is(#sheet-summary, #monster-sheet-summary, #power-card-summary),
 :is(#sheet, #monster-sheet, #party) .detail {
   color: var(--muted);
 }
 
-:is(#monster-sheet, #map-guide) header button {
+:is(#monster-sheet, #power-card, #map-guide) header button {
   margin-left: auto;
 }
 
@@ -469,15 +496,56 @@ button:hover:enabled {
   margin-left: auto;
 }
 
-:is(#sheet, #monster-sheet, #map-guide) header button {
+:is(#sheet, #monster-sheet, #power-card, #map-guide) header button {
   padding: 4px 12px;
   border: 2px solid #3d4350;
   background: #2b303b;
   color: var(--text);
 }
 
-:is(#sheet, #monster-sheet, #map-guide) header button[aria-pressed="true"] {
+:is(#sheet, #monster-sheet, #power-card, #map-guide) header button[aria-pressed="true"] {
   border-color: var(--accent);
+}
+
+#power-card {
+  width: min(520px, calc(100vw - 32px));
+  border-top-width: 6px;
+}
+
+#power-card.at-will {
+  border-top-color: #5fa463;
+}
+
+#power-card.encounter {
+  border-top-color: #b8434a;
+}
+
+#power-card.daily {
+  border-top-color: #a9afbd;
+}
+
+#power-card header {
+  flex-wrap: nowrap;
+}
+
+#power-card-content {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
+
+#power-card dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+#power-card dt {
+  color: var(--muted);
+}
+
+#power-card dd {
+  margin: 0;
 }
 
 #map-guide {
@@ -843,6 +911,14 @@ body.choosing > :not(#tutorial, #party) {
   color: var(--target);
 }
 
+/* Only for phones, where the space is shared out differently. */
+#tabs,
+#phone-hint,
+#side-button,
+.phone-only {
+  display: none !important;
+}
+
 @media (max-width: 760px) {
   #party {
     height: auto;
@@ -854,22 +930,242 @@ body.choosing > :not(#tutorial, #party) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  body {
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+  #tabs,
+  #side-button {
+    display: flex !important;
   }
 
-  aside {
-    grid-row: auto;
-    grid-column: auto;
+  #phone-hint,
+  .phone-only {
+    display: block !important;
+  }
+
+  /* Everything fits on the screen, and only the middle part scrolls. */
+  body:not(.choosing) {
+    grid-template:
+      "map map" 50dvh
+      "strip strip" auto
+      "hero hero" auto
+      "tabs tabs" auto
+      "main main" minmax(0, 1fr)
+      "more more" auto
+      "side end" auto / minmax(0, 1fr) minmax(0, 2fr);
+    background: var(--panel);
+  }
+
+  aside,
+  #turn-controls {
+    display: contents;
+  }
+
+  #round,
+  #party-pool,
+  #equipment,
+  #hint,
+  #powers-tip,
+  #zoom-out,
+  #actions .point,
+  #powers [data-power-id="undo-move"],
+  aside > h2,
+  #log-panel > h2 {
+    display: none;
   }
 
   #map {
-    aspect-ratio: 14 / 10;
+    grid-area: map;
+  }
+
+  #map-footer {
+    grid-area: strip;
+    align-items: center;
+    /* Four lines, so nothing moves when the text changes. */
+    height: 80px;
+    padding: 3px 12px;
+    border-bottom: 1px solid #3d4350;
+  }
+
+  #terrain-label,
+  #phone-hint {
+    flex: 1;
+    min-width: 0;
+    max-height: 100%;
+    padding: 0;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: pre-line;
+    pointer-events: auto;
+  }
+
+  #terrain-label:not([hidden]) + #phone-hint {
+    display: none !important;
+  }
+
+  #map-controls button {
+    min-width: 38px;
+    height: 38px;
+  }
+
+  /* One button: zoom in, or show the whole map again. */
+  #map-controls:has(#zoom-fit:disabled) #zoom-fit,
+  #map-controls:has(#zoom-fit:enabled) #zoom-in,
+  /* Room for the details of an attack. */
+  #terrain-label.confirming ~ #map-controls {
+    display: none;
+  }
+
+  aside > header {
+    grid-area: hero;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+
+  #active-name {
+    font-size: 19px;
+  }
+
+  #active-hp {
+    font-size: 15px;
+  }
+
+  #actions {
+    grid-area: hero;
+    justify-self: end;
+    align-self: center;
+    flex-wrap: nowrap;
+    gap: 9px;
+    padding-right: 12px;
+    font-size: 14px;
+  }
+
+  #actions li::before {
+    margin-right: 4px;
+  }
+
+  #tabs {
+    grid-area: tabs;
+    border-bottom: 1px solid #3d4350;
+  }
+
+  #tabs button {
+    flex: 1;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-bottom: 4px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+  }
+
+  #tabs button[aria-pressed="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  #tabs .news::after {
+    content: " \2022";
+    color: var(--accent);
+  }
+
+  body:not([data-tab="actions"]) #powers,
+  body:not([data-tab="order"]) :is(#turn-order, #open-tutorial),
+  body:not([data-tab="log"]) #log-panel {
+    display: none;
+  }
+
+  #powers,
+  #turn-order,
+  #log-panel {
+    grid-area: main;
+    min-height: 0;
+    padding: 8px 12px;
+    overflow-y: auto;
   }
 
   #log-panel {
-    height: 240px;
+    border-top: 0;
+    overflow: hidden;
+  }
+
+  #open-tutorial {
+    grid-area: more;
+    margin: 4px 12px 0;
+    padding: 4px;
+    font-size: 14px;
+  }
+
+  #powers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 6px;
+  }
+
+  #powers button {
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 2px 8px;
+    line-height: 1.15;
+  }
+
+  #powers button strong {
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  /* What can't be used goes last, and looks different even without color. */
+  #powers button[aria-disabled="true"] {
+    order: 1;
+    border-style: dashed;
+    border-left-style: solid;
+  }
+
+  #side-button {
+    grid-area: side;
+    padding: 7px 0 9px 12px;
+  }
+
+  #side-button button,
+  #side-button .action-point {
+    flex: 1;
+    padding: 0 4px;
+    border: 1px solid #5a6070;
+    background: #2b303b;
+    color: var(--text);
+    font-size: 15px;
+  }
+
+  #side-button .action-point.confirming {
+    background: var(--accent);
+    color: #1c1a14;
+  }
+
+  #end-turn,
+  #next-battle,
+  #new-battle {
+    grid-area: end;
+    min-height: 44px;
+    margin: 7px 12px 9px;
+  }
+
+  /* Stays during the enemy's turn, so nothing jumps around. */
+  #end-turn[hidden] {
+    display: block !important;
+  }
+
+  #side-button:empty + #end-turn,
+  #next-battle,
+  #next-battle[hidden] + #new-battle {
+    grid-column: side / end;
+  }
+
+  #next-battle:not([hidden]) + #new-battle {
+    grid-area: more;
+    margin-bottom: 0;
   }
 }

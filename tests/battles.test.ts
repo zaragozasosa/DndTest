@@ -12,6 +12,12 @@ import type { GameState, Pos } from "../src/rules/types";
 import { patch } from "./testBattle";
 
 describe.each(battles)("$name", ({ map, spawns, hazards }) => {
+  it("has a wall all around, since the edge of the map isn't shown", () => {
+    const { width, height, tiles } = map;
+    const edge = tiles.filter((_, i) => i < width || i >= width * (height - 1) || i % width === 0 || i % width === width - 1);
+    expect(new Set(edge)).toEqual(new Set(["wall"]));
+  });
+
   it("has both sides standing on their own free squares", () => {
     expect(new Set(spawns.map((s) => s.team)).size).toBe(2);
     for (const spawn of spawns) {

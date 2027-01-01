@@ -22,14 +22,22 @@
           <button id="decision-skip" type="button"></button>
         </div>
       </div>
+    </main>
+    <div id="map-footer">
       <p id="terrain-label" hidden></p>
+      <p id="phone-hint"></p>
       <div id="map-controls">
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (or use the mouse wheel)">−</button>
         <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (or use the mouse wheel)">+</button>
         <button id="zoom-fit" type="button" title="Show the whole map">Fit</button>
         <button id="map-help" type="button" aria-label="How to read the map" title="How to read the map">?</button>
       </div>
-    </main>
+    </div>
+    <div id="tabs">
+      <button id="tab-actions" type="button">Actions</button>
+      <button id="tab-order" type="button">Turn order</button>
+      <button id="tab-log" type="button">Log</button>
+    </div>
     <aside>
       <header>
         <p id="round"></p>
@@ -41,7 +49,9 @@
         <p id="party-pool" title="Shared by all heroes, once per battle"></p>
         <p id="equipment"></p>
         <div id="powers"></div>
+        <p id="powers-tip"></p>
         <p id="hint"></p>
+        <div id="side-button"></div>
         <button id="end-turn" class="primary" type="button">End turn</button>
       </section>
       <button id="next-battle" class="primary" type="button" hidden>Next fight</button>
@@ -74,6 +84,16 @@
         <button id="monster-sheet-close" type="button">Close</button>
       </header>
       <div id="monster-sheet-content" tabindex="0"></div>
+    </dialog>
+    <dialog id="power-card" aria-labelledby="power-card-name">
+      <header>
+        <div>
+          <h2 id="power-card-name"></h2>
+          <p id="power-card-summary"></p>
+        </div>
+        <button id="power-card-close" type="button">Close</button>
+      </header>
+      <div id="power-card-content" tabindex="0"></div>
     </dialog>
     <dialog id="map-guide" aria-labelledby="map-guide-title">
       <header>

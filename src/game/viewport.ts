@@ -24,6 +24,10 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 export const fitZoom = (screen: Size, map: Size): number =>
   Math.min(screen.width / map.width, screen.height / map.height);
 
+/** The zoom that leaves no empty space around the map, even if part of it doesn't fit. */
+export const fillZoom = (screen: Size, map: Size): number =>
+  Math.max(screen.width / map.width, screen.height / map.height);
+
 /** Keep the zoom within limits, and don't move past the edges of the map. */
 export function limitView(view: View, maxZoom: number): View {
   const { screen, map, center } = view;

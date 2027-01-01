@@ -30,6 +30,11 @@ const CONDITION_RULES: Record<ConditionType, (by: string, ally: string) => strin
   riposte: (by) => `If it attacks ${by}, ${by} strikes first.`,
 };
 
+/** A condition a hero's power can cause, explained to whoever uses it. */
+export const explainCondition = (type: ConditionType): { name: string; text: string } => ({
+  name: CONDITION_NAMES[type], text: CONDITION_RULES[type]("you", "An ally"),
+});
+
 /** Name, who caused it, what it does and how long it lasts. */
 export function describeCondition(state: GameState, { type, sourceId, allyId, until }: ActiveCondition): { name: string; text: string } {
   const nameOf = (id: string) => getCreature(state, id).name;
@@ -126,49 +131,57 @@ const USAGE_NAMES: Record<Usage, string> = { encounter: "Encounter", daily: "Dai
  */
 export type PowerDetail = "full" | "known" | "seen";
 
+export type PowerSection = "Usage" | "Weapon" | "Target" | "Attack" | "Hit" | "Effect" | "Special" | "Miss" | "Area";
+
 /** The rules text, shown on sheets, as a tooltip and while the power is selected. */
-export function describePower(power: Power, detail: PowerDetail = "full"): string {
+export const describePower = (power: Power, detail: PowerDetail = "full"): string =>
+  `${powerParts(power, detail).map(([, text]) => text).join(", ")}.`;
+
+/** Every rule of a power, in order, and which section of its card it goes in. */
+export function powerParts(power: Power, detail: PowerDetail = "full"): [PowerSection, string][] {
   const { maxTargets, zone, target, attack, hit, usage, uses, effect, moveFirst, halfOnMiss, missDamage, riposte, reliable, secondAttack, invigorating, swap } = power;
-  const parts = [usage ? USAGE_NAMES[usage] : "At-will"];
+  const parts: [PowerSection, string][] = [];
+  const add = (section: PowerSection, ...texts: string[]) => parts.push(...texts.map((text): [PowerSection, string] => [section, text]));
+  add("Usage", usage ? USAGE_NAMES[usage] : "At-will");
   // Their names don't say which weapon they use.
-  if ((power.basic || power.rangedBasic) && power.weapon) parts.push(`with your ${power.weapon.toLowerCase()}`);
-  if (uses) parts.push(`${uses} times per battle`);
-  if (target.type === "ally") parts.push(`you or an ally within ${target.range} squares`);
-  if (target.type === "fallen") parts.push(`the bones of a fallen skeleton within ${target.range} squares, unless someone stands on them`);
+  if ((power.basic || power.rangedBasic) && power.weapon) add("Weapon", `with your ${power.weapon.toLowerCase()}`);
+  if (uses) add("Usage", `${uses} times per battle`);
+  if (target.type === "ally") add("Target", `you or an ally within ${target.range} squares`);
+  if (target.type === "fallen") add("Target", `the bones of a fallen skeleton within ${target.range} squares, unless someone stands on them`);
   if (target.type === "burst") {
-    parts.push(`every ${target.undeadOnly ? "undead " : ""}enemy ${target.radius === 1 ? "next to you" : `within ${target.radius} squares`}`);
+    add("Target", `every ${target.undeadOnly ? "undead " : ""}enemy ${target.radius === 1 ? "next to you" : `within ${target.radius} squares`}`);
   }
-  if (target.type === "melee") parts.push(`melee ${target.reach}`);
-  if (target.type === "ranged") parts.push(`ranged ${target.range}`);
-  if (maxTargets) parts.push(secondAttack ? "one attack on each of two targets" : "one or two targets");
+  if (target.type === "melee") add("Target", `melee ${target.reach}`);
+  if (target.type === "ranged") add("Target", `ranged ${target.range}`);
+  if (maxTargets) add("Target", secondAttack ? "one attack on each of two targets" : "one or two targets");
   const caught = (everyone?: true) => (everyone ? "everyone, allies included," : "every enemy");
-  if (target.type === "blast") parts.push(`${caught(target.everyone)} in a ${target.size}×${target.size} area next to you`);
+  if (target.type === "blast") add("Target", `${caught(target.everyone)} in a ${target.size}×${target.size} area next to you`);
   if (target.type === "area") {
     const size = 2 * target.radius + 1;
-    if (zone?.lasts === "eruption") parts.push(`a ${size}×${size} area up to ${target.range} squares away`);
-    else parts.push(`${caught(target.everyone)} in a ${size}×${size} area up to ${target.range} squares away`);
+    if (zone?.lasts === "eruption") add("Target", `a ${size}×${size} area up to ${target.range} squares away`);
+    else add("Target", `${caught(target.everyone)} in a ${size}×${size} area up to ${target.range} squares away`);
   }
-  if (target.type === "teleport") parts.push(`teleport up to ${target.range} squares to a place you can see`);
-  if (moveFirst) parts.push(`move ${moveFirst} first`);
-  if (attack && detail !== "seen") parts.push(`${detail === "full" ? `+${attack.bonus} ` : ""}vs ${DEFENSE_NAMES[attack.vs]}`);
-  parts.push(...hit.map((item) => describeEffect(item, detail)));
-  if (riposte) parts[parts.length - 1] += ` (+${riposte.attack.bonus} vs AC, ${riposte.hit.map((item) => describeEffect(item)).join(", ")})`;
-  if (effect) parts.push(...effect.map((item) => `hit or miss, ${describeEffect(item, detail)}`));
-  if (invigorating) parts.push(`${invigorating} temporary HP for you if you hit (invigorating)`);
-  if (swap) parts.push("hit or miss, you can switch places with an ally next to you");
-  if (power.safe) parts.push("doesn't provoke opportunity attacks");
-  if (halfOnMiss) parts.push("half damage on a miss");
+  if (target.type === "teleport") add("Target", `teleport up to ${target.range} squares to a place you can see`);
+  if (moveFirst) add("Target", `move ${moveFirst} first`);
+  if (attack && detail !== "seen") add("Attack", `${detail === "full" ? `+${attack.bonus} ` : ""}vs ${DEFENSE_NAMES[attack.vs]}`);
+  add(attack ? "Hit" : "Effect", ...hit.map((item) => describeEffect(item, detail)));
+  if (riposte) parts[parts.length - 1][1] += ` (+${riposte.attack.bonus} vs AC, ${riposte.hit.map((item) => describeEffect(item)).join(", ")})`;
+  if (effect) add("Effect", ...effect.map((item) => `hit or miss, ${describeEffect(item, detail)}`));
+  if (invigorating) add("Special", `${invigorating} temporary HP for you if you hit (invigorating)`);
+  if (swap) add("Special", "hit or miss, you can switch places with an ally next to you");
+  if (power.safe) add("Special", "doesn't provoke opportunity attacks");
+  if (halfOnMiss) add("Miss", "half damage on a miss");
   if (zone?.lasts === "eruption") {
     const cost = `${detail === "seen" ? "" : `${zone.damage} `}${damageName(zone.damageType)}`;
-    parts.push(`nothing happens until the start of your next turn, and then it erupts: ${cost} for ${zone.enemiesOnly ? "every enemy" : "anyone"} still inside`);
+    add("Area", `nothing happens until the start of your next turn, and then it erupts: ${cost} for ${zone.enemiesOnly ? "every enemy" : "anyone"} still inside`);
   } else if (zone) {
     const time = zone.lasts === "battle" ? "for the rest of the battle" : "until the end of your next turn";
     const who = zone.enemiesOnly ? "enemies" : "anyone";
     const when = `${zone.enemiesOnly ? "enter" : "entering"} it${zone.endTurn ? " or end their turn there" : ""}`;
     const cost = `${detail === "seen" ? "" : `${zone.damage} `}${damageName(zone.damageType)}${zone.slows ? " and slowed" : ""}`;
-    parts.push(`the area stays ${time} (${cost} for ${who}${zone.enemiesOnly ? " that" : ""} ${when})`);
+    add("Area", `the area stays ${time} (${cost} for ${who}${zone.enemiesOnly ? " that" : ""} ${when})`);
   }
-  if (missDamage) parts.push(`${detail === "seen" ? "" : `${missDamage} `}damage on a miss`);
-  if (reliable) parts.push("not used up on a miss");
-  return `${parts.join(", ")}.`;
+  if (missDamage) add("Miss", `${detail === "seen" ? "" : `${missDamage} `}damage on a miss`);
+  if (reliable) add("Miss", "not used up on a miss");
+  return parts;
 }

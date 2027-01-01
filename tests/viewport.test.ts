@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centerToShow, fitZoom, limitView, screenToMap, zoomAt, type View } from "../src/game/viewport";
+import { centerToShow, fillZoom, fitZoom, limitView, screenToMap, zoomAt, type View } from "../src/game/viewport";
 
 const MAX = 2;
 const view = (zoom: number, x = 500, y = 250): View =>
@@ -8,6 +8,7 @@ const view = (zoom: number, x = 500, y = 250): View =>
 describe("the map view", () => {
   it("can't zoom out past the whole map, or in past the limit", () => {
     expect(fitZoom(view(1).screen, view(1).map)).toBe(0.4);
+    expect(fillZoom(view(1).screen, view(1).map)).toBe(0.6);
     expect(view(0.1).zoom).toBe(0.4);
     expect(view(9).zoom).toBe(MAX);
   });

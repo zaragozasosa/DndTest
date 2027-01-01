@@ -8,6 +8,9 @@ import { hideOptionAt, isGoodHidingSpot, type PlannedHide } from "../rules/comba
 import { samePos, type ReachableSquare } from "../rules/grid";
 import type { Creature, GameEvent, Pos } from "../rules/types";
 import type { BattleStore } from "../store";
+import { shortPower, situation } from "../ui/attackText";
+import { signed } from "../ui/describe";
+import { element, isPhone } from "../ui/dom";
 import { MapCamera } from "./MapCamera";
 import { TILE, drawBones, drawHidingSpot, drawTerrain, drawZones, labelFor, outlineThickets } from "./mapArt";
 import { DYING_ALPHA, FONT, MARK_RADIUS, TEAM_COLORS, TOKEN_RADIUS, drawDarkHalf, drawDashedOutline, drawDiamond, drawMark, drawTentacles, drawTokenEye, lettersOf } from "./tokenArt";
@@ -34,7 +37,9 @@ const HIDDEN_ALPHA = 0.6;
 const namesOf = (creatures: Creature[]): string => creatures.map(({ name }) => name).join(", ");
 const hidingLabel = ({ enemies, bonus, staysHiddenFrom }: PlannedHide): string =>
   [
-    ...(enemies.length > 0 ? [`You could hide here (${bonus < 0 ? "" : "+"}${bonus}) from ${namesOf(enemies)}`] : []),
+    ...(enemies.length > 0
+      ? [isPhone() ? `Hide ${signed(bonus)} from ${enemies.length > 2 ? `${enemies.length} enemies` : namesOf(enemies)}` : `You could hide here (${signed(bonus)}) from ${namesOf(enemies)}`]
+      : []),
     ...(staysHiddenFrom.length > 0 ? [`You stay hidden from ${namesOf(staysHiddenFrom)}`] : []),
   ].join("\n");
 
@@ -73,8 +78,10 @@ export class BattleScene extends Phaser.Scene {
   private blasts: Blast[] = [];
   /** The square under the mouse. */
   private hovered?: Pos;
-  /** On a touch screen, the square tapped once. The second tap moves there. */
+  /** On a touch screen, the square tapped once. The second tap moves there, or attacks. */
   private tapped?: Pos;
+  /** A finger doesn't stay over a square like the mouse does. */
+  private touching = false;
   /** Events still to be shown, oldest first. */
   private queue: GameEvent[] = [];
   private playing = false;
@@ -93,10 +100,14 @@ export class BattleScene extends Phaser.Scene {
     this.highlights = this.add.graphics();
     this.pathPreview = this.add.graphics();
     this.createTokens();
-    this.camera = new MapCamera(this, { width: map.width * TILE, height: map.height * TILE }, TILE, {
+    const { x, y } = this.tokens.get(activeCreature(this.store.state).id)!.container;
+    this.camera = new MapCamera(this, { width: map.width * TILE, height: map.height * TILE }, TILE, { x, y }, {
       click: (point, touch) => (touch ? this.onTap(squareAt(point)) : this.onClick(squareAt(point))),
       rightClick: (point) => this.onRightClick(squareAt(point)),
-      hover: (point) => this.onHover(squareAt(point)),
+      hover: (point) => {
+        this.touching = false;
+        this.onHover(squareAt(point));
+      },
       zoom: (zoom) => this.sharpenText(zoom),
     });
     this.refresh();
@@ -127,14 +138,40 @@ export class BattleScene extends Phaser.Scene {
       .sort((a, b) => gap(a) - gap(b) || b.targets.length - a.targets.length)[0];
   }
 
-  /** There is no hovering with a finger, so the first tap on a square shows what moving there would mean. */
+  /** There is no hovering with a finger, so the first tap shows what moving there or attacking would mean. */
   private onTap(square: Pos): void {
     if (this.playing) return;
-    const isMove = this.choosingMove() && this.moves.some(({ pos }) => samePos(pos, square));
-    const again = this.tapped !== undefined && samePos(this.tapped, square);
-    this.tapped = isMove && !again ? square : undefined;
+    this.touching = true;
+    const blast = this.blastAt(square);
+    // Any square of the same area will do.
+    const again = this.tapped !== undefined && (samePos(this.tapped, square) || (blast !== undefined && blast === this.blastAt(this.tapped)));
+    this.tapped = !again && this.confirmation(square) ? square : undefined;
     this.onHover(square);
-    if (!this.tapped) this.onClick(square);
+    if (this.tapped) return;
+    this.onClick(square);
+    if (again) this.showLabel();
+  }
+
+  /** What a second tap here would do, or nothing if a tap doesn't commit to anything yet. */
+  private confirmation(square: Pos): string[] | undefined {
+    const { selection, stepTargetId, state, statBlocks } = this.store;
+    const power = selection !== null && typeof selection !== "string" ? selection : undefined;
+    const blast = this.blastAt(square);
+    if (power && blast) return [`Tap again to use it on ${namesOf(blast.targets)}`, shortPower(power)];
+    if (this.moves.some(({ pos }) => samePos(pos, square))) {
+      if (power) return ["Tap again to choose this square"];
+      return [this.choosingMove() ? "Tap again to move" : `Tap again to slide ${getCreature(state, state.slides[0]).name} here`];
+    }
+    const target = this.targets.find(({ pos }) => samePos(pos, square));
+    if (!power || !target) return undefined;
+    const details = [shortPower(power), situation(this.store, power, target)].filter(Boolean);
+    if (power.maxTargets && this.targets.length > 1) {
+      if (!stepTargetId) return undefined;
+      const first = getCreature(state, stepTargetId).name;
+      return [`Tap again to attack ${target.id === stepTargetId ? `only ${first}` : `${first} and ${target.name}`}`, ...details];
+    }
+    if (stepSquares(statBlocks, state, power, target.id).some(({ path }) => path.length > 0)) return undefined;
+    return [isAttack(power) ? `Tap again to attack ${target.name}` : `Tap again to choose ${target.name}`, ...details];
   }
 
   private onClick(square: Pos): void {
@@ -187,11 +224,12 @@ export class BattleScene extends Phaser.Scene {
     this.hovered = square;
     const hiding = square && this.hidingAt(square);
     this.showEyes(hiding && [...hiding.enemies, ...hiding.staysHiddenFrom].map(({ id }) => id));
-    const tapAgain = square && this.tapped && samePos(this.tapped, square) && "Tap again to move here";
-    const text = square && [hiding && hidingLabel(hiding), labelFor(this.store.statBlocks, this.store.state, square), tapAgain].filter(Boolean).join("\n");
+    const [tapAgain, ...details] = (square && this.tapped && samePos(this.tapped, square) && this.confirmation(square)) || [];
+    const text = square ? [...details, hiding && hidingLabel(hiding), labelFor(this.store.statBlocks, this.store.state, square)].filter(Boolean).join("\n") : "";
     const label = document.getElementById("terrain-label")!;
-    label.textContent = text ?? "";
-    label.hidden = !text;
+    label.replaceChildren(...(tapAgain ? [element("strong", tapAgain), text && "\n"] : []), text);
+    label.classList.toggle("confirming", details.length > 0);
+    label.hidden = !tapAgain && !text;
   }
 
   private showEyes(ids = this.unaware): void {
@@ -220,6 +258,10 @@ export class BattleScene extends Phaser.Scene {
 
     this.pathPreview.clear();
     if (blast) this.drawBlast(blast);
+    else if (target && this.tapped) {
+      const { x, y } = center(square);
+      this.pathPreview.lineStyle(5, 0xffffff, 1).strokeCircle(x, y, TILE * 0.43);
+    }
     if (!move) return;
     // Red dots mean the path goes into something harmful.
     this.pathPreview.fillStyle(move.hazards.length > 0 ? TARGET : HIGHLIGHT, 0.9);
@@ -440,6 +482,7 @@ export class BattleScene extends Phaser.Scene {
     const { state, statBlocks, selection, controller, stepTargetId } = this.store;
     this.queueMonsterAction();
     this.tapped = undefined;
+    if (this.touching) this.hovered = undefined;
     this.moves = [];
     this.targets = [];
     this.blasts = [];

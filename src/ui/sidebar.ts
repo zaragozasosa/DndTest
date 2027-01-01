@@ -2,18 +2,25 @@ import {
   activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isDying, isReady, mainWeapon,
   otherWeapons, provokesWhenUsed, usesLeft,
 } from "../rules/creatures";
-import { totalBonus } from "../rules/bonuses";
 import { hideOption } from "../rules/combat/hiding";
 import { canStandUp, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
-import { attackBonus, damageBonus, sneakAttackDice } from "../rules/combat/modifiers";
 import { wield } from "../rules/combat/step";
+import type { Hero } from "../rules/character/types";
 import type { Creature, Power, Usage } from "../rules/types";
 import type { BattleStore, Selection } from "../store";
+import { shortPower, situation } from "./attackText";
+import { group } from "./characterSheet";
 import { CONDITION_NAMES, DEFENSE_NAMES, WINNER_TEXT, describeHp, describePower, signed } from "./describe";
-import { byId, element } from "./dom";
+import { byId, element, isPhone, onLayoutChange } from "./dom";
+import { onHold, powerCard, setupPowerCard, type Card } from "./powerCard";
+
+const SHORT_ACTIONS = { standard: "Std", move: "Move", minor: "Min" };
 
 /** Connects the HTML sidebar to the battle. */
-export function setupSidebar(store: BattleStore, openSheet: (creatureId: string) => void): void {
+export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, openSheet: (creatureId: string) => void): void {
+  const openCard = setupPowerCard();
+  /** What holding or right-clicking each button shows. */
+  const cards = new Map<string, () => Card>();
   const endTurn = byId("end-turn") as HTMLButtonElement;
   const powers = byId("powers");
 
@@ -21,17 +28,22 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     const { actions, extraStandard, surging, statBlockId } = activeCreature(store.state);
     const left = store.controller === "player" ? movementInProgress(store.statBlocks, store.state) : 0;
     const surge = getStatBlock(store.statBlocks, statBlockId).features?.actionSurge;
+    const phone = isPhone();
     // The standard action from an action point comes after the normal one.
-    const fromPoint = element("li", surge ? `Standard (+${surge} to hit)` : "Standard", "available");
+    const point = surge ? `Standard (+${surge} to hit)` : "Standard";
+    const fromPoint = element("li", phone ? "+Std" : point, "available");
+    fromPoint.setAttribute("aria-label", point);
     byId("actions").replaceChildren(
       ...(["standard", "move", "minor"] as const).flatMap((kind) => {
         const label = kind[0].toUpperCase() + kind.slice(1);
-        if (kind === "move" && left > 0) return [element("li", `${label} (${left} left)`, "available")];
+        if (kind === "move" && left > 0) return [element("li", phone ? `Move ${left}` : `${label} (${left} left)`, "available")];
         const available = actions[kind] && !(kind === "standard" && surging);
-        const item = element("li", available ? label : `${label} (used)`, available ? "available" : "used");
+        const text = available ? label : `${label} (used)`;
+        const item = element("li", phone ? SHORT_ACTIONS[kind] : text, available ? "available" : "used");
+        item.setAttribute("aria-label", text);
         return kind === "standard" && (extraStandard || surging) ? [item, fromPoint] : [item];
       }),
-      ...actionPointButton(),
+      ...actionPointButton().map((button) => group("li", "point", button)),
     );
   };
 
@@ -42,7 +54,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     const surge = getStatBlock(store.statBlocks, creature.statBlockId).features?.actionSurge;
     const button = element("button", "+ Action point") as HTMLButtonElement;
     button.type = "button";
-    button.id = "action-point";
+    button.className = "action-point";
     button.title = `One per battle for the whole party. Get another standard action this turn.${surge ? ` +${surge} to hit with it (Action Surge).` : ""}`;
     let confirming = false;
     const ask = (asking: boolean) => {
@@ -55,9 +67,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
       else ask(true);
     });
     button.addEventListener("blur", () => ask(false));
-    const item = element("li", "", "point");
-    item.append(button);
-    return [item];
+    return [button];
   };
 
   const hpText = (creature: Creature): string => describeHp(store.statBlocks, creature);
@@ -66,7 +76,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     const creature = activeCreature(store.state);
     const hp = byId("active-hp");
     hp.hidden = getWinner(store.state) !== null;
-    hp.textContent = `${creature.team === "heroes" ? "HP: " : ""}${hpText(creature)}`;
+    hp.textContent = `${creature.team === "heroes" && !isPhone() ? "HP: " : ""}${hpText(creature)}`;
     hp.classList.toggle("bloodied", isBloodied(store.statBlocks, creature));
   };
 
@@ -84,7 +94,11 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     id: string;
     name: string;
     detail: string;
+    /** For phones, where there is less room. The name alone, if left out. */
+    short?: { name?: string; detail?: string };
     tooltip: string;
+    /** Everything about it. Leave it out to show the tooltip. */
+    card?: () => Card;
     usable: boolean;
     usage: "at-will" | Usage | "";
     selected: boolean;
@@ -95,10 +109,16 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     button.className = options.usage;
     button.dataset.powerId = options.id;
     button.title = options.tooltip;
-    button.disabled = !options.usable;
+    // Not "disabled", because then it couldn't be held or right-clicked.
+    button.setAttribute("aria-disabled", String(!options.usable));
     button.setAttribute("aria-pressed", String(options.selected));
-    button.append(element("strong", options.name), element("span", options.detail));
-    button.addEventListener("click", options.onClick);
+    const { name, detail } = isPhone() ? { name: options.name, detail: "", ...options.short } : options;
+    button.append(element("strong", name), element("span", detail));
+    const card = options.card ?? (() => ({
+      name: options.name, usage: options.usage, summary: options.detail, rows: [["What it does", options.tooltip]], conditions: [],
+    }));
+    cards.set(options.id, card);
+    button.addEventListener("click", () => (options.usable ? options.onClick() : openCard(card())));
     return button;
   };
 
@@ -118,6 +138,20 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     return power.attack ? `+${power.attack.bonus} vs ${DEFENSE_NAMES[power.attack.vs]}` : "";
   };
 
+  const shortDetail = (power: Power, usable: boolean): string => {
+    const detail = powerDetail(power, usable);
+    if (!usable) return "";
+    if (detail.startsWith("Provokes")) return "Provokes";
+    return power.attack && !power.uses ? signed(power.attack.bonus) : detail;
+  };
+
+  const cardFor = (power: Power, usable: boolean): Card => {
+    const { statBlockId } = activeCreature(store.state);
+    const detail = powerDetail(power, usable);
+    const now = usable ? `${detail.startsWith("Provokes") ? `${detail}.` : ""}${bonusHint(power)}` : "Nobody to target from where you are.";
+    return powerCard(power, heroes[statBlockId]?.attackParts[power.id], now.trim());
+  };
+
   const powerButton = (power: Power) => {
     const creatureId = activeCreature(store.state).id;
     const usable = store.controller === "player" && legalTargets(store.statBlocks, store.state, power).length > 0;
@@ -125,7 +159,9 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
       id: power.id,
       name: power.name,
       detail: powerDetail(power, usable),
+      short: { detail: shortDetail(power, usable) },
       tooltip: describePower(power),
+      card: () => cardFor(power, usable),
       usable,
       usage: power.usage ?? "at-will",
       selected: store.selection === power,
@@ -210,6 +246,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
       id: "hide",
       name: "Hide",
       detail: usable ? `${signed(bonus)}, from ${enemies.length} ${enemies.length === 1 ? "enemy" : "enemies"}` : whyNot,
+      short: { detail: usable ? signed(bonus) : "" },
       tooltip: `Free action. A Stealth check right after moving.${usable ? ` You can hide from ${enemies.map(({ name }) => name).join(", ")}.` : ""} You lose any squares left in your move.`,
       usable,
       usage: "",
@@ -231,6 +268,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
         id: `switch-${weapon}`,
         name: "Switch weapon",
         detail: `To ${weapon.toLowerCase()}`,
+        short: { name: `Switch to ${weapon.toLowerCase()}` },
         tooltip: `Minor action. Put away the ${creature.wielding?.toLowerCase()} and take out the ${weapon.toLowerCase()}, for ${unlocked}.${warning}`,
         usable: true,
         usage: "",
@@ -258,8 +296,12 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     if (store.controller !== "player") return [];
     const creature = activeCreature(store.state);
     const ready = store.powers.filter((power) => isReady(store.state, creature, power));
-    return [...standButton(), ...ready.map(powerButton), ...hideButton(), ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton()];
+    return [...standButton(), ...ready.map(powerButton), ...hideButton(), ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton(), ...pointChoice()];
   };
+
+  /** Phones show it next to End turn, unless something else is there. */
+  const pointChoice = () =>
+    store.canUndoMove ? actionPointButton().map((button) => (button.classList.add("phone-only"), button)) : [];
 
   const renderPowers = () => {
     // Rebuilding the buttons would drop keyboard focus, so put it back afterwards.
@@ -302,26 +344,12 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
   };
 
   /** What changes the selected power's attack roll and damage against each target. */
-  const bonusHint = (power: Power): string => {
-    if (!isAttack(power)) return "";
-    const { state, statBlocks } = store;
-    const attacker = activeCreature(state);
-    return legalTargets(statBlocks, state, power)
-      .map((target) => {
-        const { advantage, bonuses } = attackBonus(statBlocks, state, attacker, power, target, "normal");
-        const sneak = sneakAttackDice(statBlocks, attacker, advantage);
-        const damage = damageBonus(statBlocks, attacker, power, advantage);
-        const parts = [
-          ...(bonuses.length > 0
-            ? [`${signed(totalBonus(bonuses))} to hit (${bonuses.map(({ label }) => label).join(", ")})`]
-            : []),
-          ...(sneak ? [`+${sneak} Sneak Attack`] : []),
-          ...(damage ? [`${signed(damage)} damage`] : []),
-        ];
-        return parts.length > 0 ? ` ${target.name}: ${parts.join(", ")}.` : "";
-      })
+  const bonusHint = (power: Power): string =>
+    legalTargets(store.statBlocks, store.state, power)
+      .map((target) => ({ name: target.name, text: situation(store, power, target) }))
+      .filter(({ text }) => text)
+      .map(({ name, text }) => ` ${name}: ${text}.`)
       .join("");
-  };
 
   const hint = (): string => {
     if (store.offer) {
@@ -361,7 +389,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     const moves = legalMoves(store.statBlocks, store.state);
     const canMove = moves.length > 0;
     const left = movementInProgress(store.statBlocks, store.state);
-    const progress = left > 0 ? `${left} ${left === 1 ? "square" : "squares"} left in this move. Attacking, or any other action, ends it. ` : "";
+    const progress = left > 0 && !isPhone() ? `${left} ${left === 1 ? "square" : "squares"} left in this move. Attacking, or any other action, ends it. ` : "";
     const other = usefulWeapon();
     const orSwitch = other ? ` You could also switch to the ${other.toLowerCase()} and attack.` : "";
     const usable = store.powers.filter((power) => legalTargets(store.statBlocks, store.state, power).length > 0);
@@ -381,17 +409,53 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     return "Nothing left to do. End your turn.";
   };
 
+  /** The strip under the map, on phones. There is no Esc key, and it has to be short. */
+  const phoneHint = (): string => {
+    const { selection, state, stepTargetId, controller } = store;
+    if (getWinner(state)) return "The battle is over.";
+    if (selection && typeof selection !== "string" && !stepTargetId && !store.offer) {
+      const detail = powerDetail(selection, true);
+      const warning = detail.startsWith("Provokes") ? `${detail}. ` : "";
+      const aim = isArea(selection) ? "Tap an area to aim." : selection.target.type === "teleport" ? "Choose a square." : "Choose a target.";
+      return `${shortPower(selection)}.\n${warning}${aim}`;
+    }
+    if (controller === "player" && selection === null && state.slides.length === 0 && !canStandUp(activeCreature(state)) &&
+      legalMoves(store.statBlocks, state).some(({ provokes }) => provokes.length === 0)) {
+      return "Tap a square to move, or choose an action. Hold an action for details.";
+    }
+    return hint().replace(/ Esc (cancels|leaves it there)\./g, "").replace(/\bClick\b/g, "Tap");
+  };
+
+  /** Next to End turn, on phones: whichever of these matters most right now. */
+  const sideButton = (): HTMLElement[] => {
+    if (store.controller !== "player") return [];
+    const make = (text: string, run: () => void) => {
+      const button = element("button", text) as HTMLButtonElement;
+      button.type = "button";
+      button.addEventListener("click", run);
+      return [button];
+    };
+    const { slides } = store.state;
+    const creatureId = activeCreature(store.state).id;
+    if (store.selection !== null) return make("Cancel", () => store.select(null));
+    if (slides.length > 0) return make("Don't slide", () => store.dispatch({ type: "slide", creatureId, targetId: slides[0] }));
+    if (store.canUndoMove) return make("Undo move", () => store.undoMove());
+    return actionPointButton();
+  };
+
   const render = () => {
     const winner = getWinner(store.state);
     byId("round").textContent = `Round ${store.state.round}`;
     byId("active-name").textContent = winner ? WINNER_TEXT[winner] : activeCreature(store.state).name;
     byId("turn-controls").hidden = winner !== null;
     byId("hint").textContent = hint();
+    byId("phone-hint").textContent = phoneHint();
+    byId("side-button").replaceChildren(...sideButton());
     endTurn.disabled = store.controller !== "player";
 
     // What monsters can do is their business.
     const enemyTurn = store.controller === "ai";
-    for (const id of ["actions", "party-pool", "equipment", "powers", "end-turn"]) byId(id).hidden = enemyTurn;
+    for (const id of ["actions", "party-pool", "equipment", "powers", "powers-tip", "end-turn"]) byId(id).hidden = enemyTurn;
 
     renderHp();
     renderEquipment();
@@ -405,6 +469,11 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     store.dispatch({ type: "endTurn", creatureId: activeCreature(store.state).id });
   });
 
+  onHold(powers, (id) => {
+    const card = cards.get(id);
+    if (card) openCard(card());
+  });
   store.subscribe(render);
+  onLayoutChange(render);
   render();
 }

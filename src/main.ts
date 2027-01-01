@@ -20,6 +20,7 @@ import { battleFromAddress, setupNavigation } from "./ui/navigation";
 import { lockHeroes, locksOnLoad } from "./ui/partySave";
 import { setupParty } from "./ui/partySetup";
 import { setupSidebar } from "./ui/sidebar";
+import { setupTabs } from "./ui/tabs";
 import { setupTutorial } from "./ui/tutorial";
 
 const battle = battleFromAddress(battles);
@@ -39,8 +40,9 @@ function begin(battle: Battle, heroes: Record<string, Hero>): void {
   const openHero = setupCharacterSheet(store, heroes);
   const openMonster = setupMonsterSheet(store);
   const openSheet = (id: string) => (getCreature(store.state, id).team === "heroes" ? openHero(id) : openMonster(id));
-  setupSidebar(store, openSheet);
+  setupSidebar(store, heroes, openSheet);
   setupCombatLog(store, events);
+  setupTabs(store);
   setupDecision(store);
   setupNavigation(store, battles, battle);
   store.subscribe((events) => {

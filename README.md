@@ -125,7 +125,9 @@ remembers the choices in `localStorage`, but not battles.
   Sacred Flame
 - Encounter powers to choose instead of the default ones: Hack and Hew (invigorating), King's Castle, Cause Fear
 - Temporary HP
-- Map zoom: mouse wheel or buttons. Drag or use the arrow keys to move around. When zoomed in, the view follows
+- Phones have their own layout: tabs for the actions, turn order and log, and a second tap to confirm moves and attacks
+- Power details: right-click an action, or hold it on a touch screen
+- Map zoom: mouse wheel, pinching or buttons. On phones, the map fills half the screen and starts zoomed in. Drag or use the arrow keys to move around. When zoomed in, the view follows
   the action if it is off screen
 - The wizard, an eladrin who joins for the last fight: Freezing Burst, Arc Lightning, Grasping Shadows,
   Fountain of Flame, Fey Step (teleport). Scorching Burst and Thunderwave can be chosen instead
