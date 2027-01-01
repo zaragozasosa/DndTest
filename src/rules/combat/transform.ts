@@ -1,4 +1,5 @@
 import { getCreature, getStatBlock, getWinner, isAlive, isBloodied } from "../creatures";
+import { checkKnowledge } from "../knowledge";
 import type { Creature, StatBlocks } from "../types";
 import { applyEffects } from "./effects";
 import { isNextTo } from "./modifiers";
@@ -15,11 +16,13 @@ export function transformBloodied(statBlocks: StatBlocks, step: Step): Step {
 function transform(statBlocks: StatBlocks, step: Step, { id, statBlockId }: Creature): Step {
   const { into, push } = getStatBlock(statBlocks, statBlockId).features!.transforms!;
   const changed = updateCreature(step.state, id, { statBlockId: into, conditions: [] });
-  const { knowledge } = changed;
-  // Whoever recognized it knows what it has become. What hits showed about its defenses no longer counts.
-  const known = knowledge[statBlockId] && { [into]: { best: knowledge[statBlockId].best, powers: [], defenses: {}, damageTypes: [] } };
+  // What the party knew no longer counts, so whoever is still standing checks again. Like the checks at the
+  // start, they have their own dice.
+  const witnesses = changed.creatures.filter((c) => c.id === id || (c.team === "heroes" && isAlive(c)));
+  const checked = checkKnowledge(statBlocks, witnesses, ~changed.rng);
   const next: Step = {
-    state: { ...changed, knowledge: { ...knowledge, ...known } }, events: [...step.events, { type: "transformed", creatureId: id }],
+    state: { ...changed, knowledge: { ...changed.knowledge, ...checked.knowledge } },
+    events: [...step.events, { type: "transformed", creatureId: id }, ...checked.events],
   };
   const { pos, team } = getCreature(changed, id);
   return changed.creatures

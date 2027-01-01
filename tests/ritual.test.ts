@@ -3,7 +3,7 @@ import { statBlocks } from "./testParty";
 import { chooseAction } from "../src/rules/ai";
 import { isReady, getCreature, getWinner } from "../src/rules/creatures";
 import { targetDefense } from "../src/rules/combat/modifiers";
-import { knowsPower } from "../src/rules/knowledge";
+import { bestCheck, bestResult, knownDefense, knowsPower } from "../src/rules/knowledge";
 import type { GameState } from "../src/rules/types";
 import { act, attacks, battle, end, firstHits, patch, posOf, until, use } from "./testBattle";
 
@@ -104,6 +104,21 @@ describe("the transformation", () => {
     expect(posOf(state, "fighter")).toEqual({ x: 2, y: 3 });
     expect(posOf(state, "rogue")).toEqual({ x: 5, y: 0 });
     expect(statBlocks["cult-prophet-transformed"].maxHp).toBe(PROPHET.maxHp);
+  });
+
+  it("makes the heroes who are still standing check what he has become, whatever they knew before", () => {
+    const INTO = "cult-prophet-transformed";
+    const checks = (from: GameState) => {
+      const known = { ...from, knowledge: { "cult-prophet": { best: 30, powers: [], defenses: {}, damageTypes: [] } } };
+      const result = until(known, use("longsword", "prophet"), firstHits);
+      return { ...result, rolls: result.events.flatMap((e) => (e.type === "knowledgeChecked" ? [e] : [])) };
+    };
+    const both = checks(start);
+    expect(both.rolls.map((e) => [e.statBlockId, e.rolls.map((roll) => roll.creatureId)])).toEqual([[INTO, ["fighter", "rogue"]]]);
+    expect(bestCheck(both.state, INTO)).toBe(bestResult(both.rolls[0].rolls));
+    expect(bestCheck(both.state, INTO)).toBeLessThan(30);
+    expect(knownDefense(both.state, statBlocks[INTO], "ac")).toEqual({});
+    expect(checks(patch(start, "rogue", { hp: 0 })).rolls.map((e) => e.rolls.map((roll) => roll.creatureId))).toEqual([["fighter"]]);
   });
 
   it("doesn't happen before that, or twice", () => {

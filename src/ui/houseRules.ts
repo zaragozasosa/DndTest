@@ -7,7 +7,7 @@ const KEY = "dnd-house-rules-seen";
 const RULES: [title: string, text: string][] = [
   ["Daily powers and action points", "The whole party shares one of each per fight."],
   ["Healing surges", "Not counted. Only the healing powers themselves run out."],
-  ["Knowledge checks", "Rolled automatically at the start of the fight. Right-click an enemy, or hold it on a phone, to see what you found out."],
+  ["Knowledge checks", "Rolled automatically at the start of the fight, and again if an enemy transforms. Right-click an enemy, or hold it on a phone, to see what you found out."],
   ["Hiding", "Only the rogue can hide. Enemies only search for you in thickets: behind a wall, they know which square you are in. Moving more than 2 squares gives you away, but you can try to hide again."],
   ["Switching weapons", "Takes a single minor action."],
   ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you. Only a hidden rogue gets to choose whether to make an opportunity attack."],

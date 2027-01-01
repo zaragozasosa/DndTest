@@ -111,7 +111,7 @@ remembers the choices in `localStorage`, but not battles.
 - Goblin Tactics: a goblin shifts 1 square when a melee attack misses it, to get away or to flank, once per round
 - The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the weaknesses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
   defenses until it's destroyed (crystals are spawned with `object: true`). His eruptions go off at the start of his next turn, and once
-  bloodied he turns into another stat block (`transforms`, in `src/rules/combat/transform.ts`)
+  bloodied he turns into another stat block (`transforms`, in `src/rules/combat/transform.ts`; the heroes still standing check their knowledge again)
 - The crypt: skeletons leave bones, which the necromancer raises with a minor action unless someone stands on them. The
   guards mark whoever they hit, and get +2 AC next to each other (Shield Wall)
 - Heroic Effort, the fighter's default human bonus: +4 to an attack that missed, once per battle. Like Second Chance, the game
