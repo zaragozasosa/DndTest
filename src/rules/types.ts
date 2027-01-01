@@ -480,6 +480,17 @@ export interface KnowledgeRoll {
 }
 
 /** What actually happened, for the UI to animate and log. */
+/** How the damage of an attack adds up. */
+export interface DamageRoll {
+  userId: string;
+  /** Dice and what they came to, or a fixed amount if there are no dice. */
+  parts: { amount: number; dice?: Dice; from?: string }[];
+  /** On a critical hit the dice count as their maximum, except the extra ones of a high crit weapon. */
+  critical: boolean;
+  /** How many times the sum was halved, rounding down. */
+  halved: number;
+}
+
 export type GameEvent =
   | { type: "initiativeRolled"; creatureId: string; roll: number; total: number }
   /** Every hero's roll about one kind of monster, each with their best skill for it. */
@@ -516,9 +527,9 @@ export type GameEvent =
    * creatureId is whoever was hurt, and hp is what they have left. sneakAttack is
    * how much of the amount came from Sneak Attack, and absorbed is how much
    * temporary HP took. changed is what its weakness added to the amount, or its
-   * resistance took off if it's negative.
+   * resistance took off if it's negative. rolled is how an attack got there, before that change.
    */
-  | { type: "damaged"; creatureId: string; amount: number; hp: number; sneakAttack: number; absorbed: number; damageType?: DamageType; changed?: number }
+  | { type: "damaged"; creatureId: string; amount: number; hp: number; sneakAttack: number; absorbed: number; damageType?: DamageType; changed?: number; rolled?: DamageRoll }
   | { type: "tempHpGained"; creatureId: string; amount: number }
   /** revived means it was dying, and is awake again. */
   | { type: "healed"; creatureId: string; amount: number; hp: number; revived?: true }

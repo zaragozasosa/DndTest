@@ -4,7 +4,7 @@ import { DEADLY_FAILURES, getCreature, getStatBlock } from "../rules/creatures";
 import { POWERS_DC, TYPE_DC, WEAKNESSES_DC, bestResult, knowsDefense } from "../rules/knowledge";
 import type { AttackKind, GameEvent } from "../rules/types";
 import type { BattleStore } from "../store";
-import { DEFENSE_NAMES, WINNER_TEXT, damageName, signed } from "./describe";
+import { DEFENSE_NAMES, WINNER_TEXT, damageName, describeRoll, signed } from "./describe";
 import { byId, element } from "./dom";
 
 const ATTACK_VERBS: Record<AttackKind, string> = {
@@ -76,6 +76,9 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
       return line`${name} ${verb} ${who(event.targetId)} (${power.name}): ${sum}${included} vs ${versus}. ${OUTCOME_TEXT[event.outcome]()}${kept}`;
     }
     case "damaged": {
+      // Only for heroes: a monster's dice are its secret.
+      const byHero = event.rolled && getCreature(store.state, event.rolled.userId).team === "heroes";
+      const sum = byHero ? describeRoll(event.rolled!, event.changed, event.damageType) : "";
       const sneak = event.sneakAttack > 0 ? `, ${event.sneakAttack} of it from Sneak Attack` : "";
       const absorbed = event.absorbed > 0 ? `, ${event.absorbed} of it from temporary HP` : "";
       const { changed = 0 } = event;
@@ -83,7 +86,8 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
       const { maxHp } = getStatBlock(store.statBlocks, creature.statBlockId);
       const bloodied = event.hp > 0 && event.hp <= Math.floor(maxHp / 2) ? line` (${bold("bloodied")})` : "";
       const left = creature.team === "heroes" ? ` (${event.hp} HP left)` : bloodied;
-      return line`${name} takes ${bold(`${event.amount} ${damageName(event.damageType)}`)}${sneak}${weakness}${absorbed}${left}.`;
+      const how = sum ? `: ${sum}` : `${sneak}${weakness}`;
+      return line`${name} takes ${bold(`${event.amount} ${damageName(event.damageType)}`)}${how}${absorbed}${left}.`;
     }
     case "tempHpGained":
       return line`${name} gets ${bold(`${event.amount} temporary HP`)}.`;

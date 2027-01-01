@@ -4,7 +4,7 @@ import {
 import { maxDice, rollDice } from "../dice";
 import { distance, hasLineOfEffect, samePos, terrainAt } from "../grid";
 import type {
-  ActiveCondition, ConditionType, Creature, DamageType, Dice, Effect, GameEvent, GameState, Pos, Power, StatBlocks, Zone,
+  ActiveCondition, ConditionType, Creature, DamageRoll, DamageType, Dice, Effect, GameEvent, GameState, Pos, Power, StatBlocks, Zone,
 } from "../types";
 import { inZone, zoneAffects, zonesEntered } from "../zones";
 import { isFree, shiftSquares } from "./legal";
@@ -58,7 +58,19 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
       const highCrit = critical && effect.critDice ? rollDice(extra.rng, effect.critDice, effect.brutal) : { result: 0, rng: extra.rng };
       const full = base.result + effect.bonus + extra.result + highCrit.result + (use.extraDamage ?? 0);
       const amount = use.half ? Math.floor(full / 2) : full;
-      return damage(statBlocks, { ...step, state: { ...state, rng: highCrit.rng } }, targetId, weaken(amount), extra.result, effect.damageType);
+      const rolled: DamageRoll = {
+        userId,
+        parts: [
+          { amount: base.result, dice: effect.dice },
+          { amount: effect.bonus },
+          { amount: use.extraDamage ?? 0, from: "Light Blade Expertise" },
+          { amount: extra.result, dice: sneakAttack, from: "Sneak Attack" },
+          { amount: highCrit.result, dice: effect.critDice, from: "high crit" },
+        ].filter((part) => part.amount !== 0),
+        critical,
+        halved: (use.half ? 1 : 0) + (hasCondition(user, "weakened") ? 1 : 0),
+      };
+      return damage(statBlocks, { ...step, state: { ...state, rng: highCrit.rng } }, targetId, weaken(amount), extra.result, effect.damageType, rolled);
     }
 
     case "damageAnother": {
@@ -243,7 +255,7 @@ function squareToStandIn(state: GameState, { id, pos }: Creature): Pos {
 const canBeMoved = (statBlocks: StatBlocks, target: Creature, squares: number): boolean =>
   isAlive(target) && !target.object && squares > (getStatBlock(statBlocks, target.statBlockId).features?.standYourGround ?? 0);
 
-function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: number, sneakAttack = 0, damageType?: DamageType): Step {
+function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: number, sneakAttack = 0, damageType?: DamageType, rolled?: DamageRoll): Step {
   const target = getCreature(step.state, targetId);
   if (!isAlive(target)) return step;
   const block = getStatBlock(statBlocks, target.statBlockId);
@@ -251,7 +263,7 @@ function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: num
   const changed = amount - dealt;
   const absorbed = Math.min(target.tempHp, amount);
   const hp = Math.max(0, target.hp - (amount - absorbed));
-  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed, ...(damageType && { damageType }), ...(changed !== 0 && { changed }) }];
+  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed, ...(damageType && { damageType }), ...(changed !== 0 && { changed }), ...(rolled && { rolled }) }];
   const burned = hp === 0 && damageType === "radiant" && block.leavesBones && { burned: true as const };
   const dying = isDying({ ...target, hp }) && { dying: true as const };
   if (hp === 0) events.push({ type: "defeated", creatureId: targetId, ...burned, ...dying });

@@ -4,7 +4,7 @@ import { statBlocksWith } from "../src/data/statBlocks";
 import { buildHero } from "../src/rules/character/buildHero";
 import { applyChoices } from "../src/rules/character/choices";
 import { applyAction } from "../src/rules/combat/engine";
-import { hideOption, hideOptionAt, isGoodHidingSpot } from "../src/rules/combat/hiding";
+import { hideOption, hideOptionAt, hideProblem, isGoodHidingSpot } from "../src/rules/combat/hiding";
 import { legalMoves, opportunityAttackers } from "../src/rules/combat/legal";
 import { attackBonus } from "../src/rules/combat/modifiers";
 import { basicAttack, getCreature, isAttack } from "../src/rules/creatures";
@@ -111,6 +111,16 @@ describe("Hide", () => {
   it("is only for the rogue", () => {
     const fighter = battle({ fighter: [1, 2], g1: [6, 3] }, WALLED);
     expect(from(dodger, run(dodger, fighter, go("fighter", 1, 3)).state)).toEqual([]);
+  });
+
+  it("says what is missing", () => {
+    const near = patch(start, "rogue", { pos: { x: 1, y: 1 } });
+    expect(hideProblem(sneaky, start)).toEqual({ reason: "notMoved" });
+    expect(hideProblem(sneaky, inThicket)).toBeNull();
+    expect(hideProblem(sneaky, run(sneaky, near, go("rogue", 1, 3)).state)).toEqual({ reason: "tooClose", distance: 2, needed: 3 });
+    expect(hideProblem(sneaky, run(sneaky, start, go("rogue", 4, 0)).state)).toEqual({ reason: "noCover" });
+    expect(hideProblem(dodger, run(dodger, start, go("rogue", 1, 3)).state)).toEqual({ reason: "noCover" });
+    expect(hideProblem(sneaky, hide(sneaky, inThicket).state)).toEqual({ reason: "hidden" });
   });
 
   it("works against a blinded enemy in the open", () => {

@@ -67,6 +67,26 @@ export function hideOption(statBlocks: StatBlocks, state: GameState): HideOption
   };
 }
 
+export type HideProblem =
+  | { reason: "hidden" | "notMoved" }
+  /** It would work if the move had ended further from where it started. */
+  | { reason: "tooClose"; distance: number; needed: number }
+  | { reason: "noCover" };
+
+/** What keeps the active creature from hiding right now, or null if it can. */
+export function hideProblem(statBlocks: StatBlocks, state: GameState): HideProblem | null {
+  const creature = activeCreature(state);
+  const { lastMove, pos, team } = creature;
+  if (hideOption(statBlocks, state).enemies.length > 0) return null;
+  if (creature.hiddenFrom.length > 0) return { reason: "hidden" };
+  if (!lastMove) return { reason: "notMoved" };
+  const moved = distance(lastMove.start, pos);
+  const covered = state.creatures.some((enemy) => isAlive(enemy) && !enemy.object && enemy.team !== team && outOfClearView(state, enemy, pos));
+  return featuresOf(statBlocks, creature).cunningSneak && moved < SNEAK_DISTANCE && covered
+    ? { reason: "tooClose", distance: moved, needed: SNEAK_DISTANCE }
+    : { reason: "noCover" };
+}
+
 /** The active creature's move, once it has gone this way too. */
 function plannedMove(statBlocks: StatBlocks, state: GameState, { path }: ReachableSquare, newMove: boolean): LastMove {
   const creature = activeCreature(state);

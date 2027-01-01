@@ -2,11 +2,11 @@ import {
   activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isDying, isReady, mainWeapon,
   otherWeapons, provokesWhenUsed, usesLeft,
 } from "../rules/creatures";
-import { hideOption } from "../rules/combat/hiding";
+import { hideOption, hideProblem, type HideProblem } from "../rules/combat/hiding";
 import { canStandUp, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
 import { wield } from "../rules/combat/step";
 import type { Hero } from "../rules/character/types";
-import type { Creature, Power, Usage } from "../rules/types";
+import type { Creature, LastMove, Power, Usage } from "../rules/types";
 import type { BattleStore, Selection } from "../store";
 import { shortPower, situation } from "./attackText";
 import { group } from "./characterSheet";
@@ -14,7 +14,30 @@ import { CONDITION_NAMES, DEFENSE_NAMES, WINNER_TEXT, describeHp, describePower,
 import { byId, element, isPhone, onLayoutChange } from "./dom";
 import { onHold, powerCard, setupPowerCard, type Card } from "./powerCard";
 
+const HIDE_READY = '[data-power-id="hide"][aria-disabled="false"]';
 const SHORT_ACTIONS = { standard: "Std", move: "Move", minor: "Min" };
+
+/** Why the Hide button is greyed out: a few words for the button, and the whole story for when it's held. */
+function explainHideProblem(problem: HideProblem, cunningSneak: boolean): { label: string; text: string } {
+  switch (problem.reason) {
+    case "hidden":
+      return { label: "Already hidden", text: "You are already hidden. Attacking, moving more than 2 squares or stepping into clear view gives you away." };
+    case "notMoved":
+      return { label: "Move first", text: "You can only hide right after a move, before doing anything else. The squares with a crossed-out eye are good places to end it." };
+    case "tooClose":
+      return {
+        label: "Too close",
+        text: `You ended ${problem.distance} ${problem.distance === 1 ? "square" : "squares"} from where you started, in a straight line. Cunning Sneak needs at least ${problem.needed}. Move farther, or undo the move.`,
+      };
+    case "noCover":
+      return {
+        label: "No cover",
+        text: cunningSneak
+          ? "Nothing here blocks your enemies' view. End your move in a thicket, or where a wall is partly in the way, at least 3 squares from where you started."
+          : "Your enemies can see you too well here. You need a wall that covers you almost completely. A thicket isn't enough without Cunning Sneak.",
+      };
+  }
+}
 
 /** Connects the HTML sidebar to the battle. */
 export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, openSheet: (creatureId: string) => void): void {
@@ -238,17 +261,25 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
   /** Greyed out until it is legal, with the reason. */
   const hideButton = () => {
     const creature = activeCreature(store.state);
-    if (!getStatBlock(store.statBlocks, creature.statBlockId).features?.canHide) return [];
+    const { features } = getStatBlock(store.statBlocks, creature.statBlockId);
+    if (!features?.canHide) return [];
     const { enemies, bonus } = hideOption(store.statBlocks, store.state);
-    const usable = enemies.length > 0;
-    const whyNot = creature.hiddenFrom.length > 0 ? "Already hidden" : creature.lastMove ? "Too exposed here" : "Right after a move";
+    const problem = hideProblem(store.statBlocks, store.state);
+    const whyNot = problem && explainHideProblem(problem, features.cunningSneak === true);
+    const detail = whyNot?.label ?? `${signed(bonus)}, from ${enemies.length} ${enemies.length === 1 ? "enemy" : "enemies"}`;
+    const who = whyNot ? "" : ` You can hide from ${enemies.map(({ name }) => name).join(", ")}.`;
+    const tooltip = `Free action. A Stealth check right after moving.${who} You lose any squares left in your move.`;
     return [choiceButton({
       id: "hide",
       name: "Hide",
-      detail: usable ? `${signed(bonus)}, from ${enemies.length} ${enemies.length === 1 ? "enemy" : "enemies"}` : whyNot,
-      short: { detail: usable ? signed(bonus) : "" },
-      tooltip: `Free action. A Stealth check right after moving.${usable ? ` You can hide from ${enemies.map(({ name }) => name).join(", ")}.` : ""} You lose any squares left in your move.`,
-      usable,
+      detail,
+      short: { detail: whyNot?.label ?? `${signed(bonus)}, from ${enemies.length}` },
+      tooltip: whyNot ? `${whyNot.text}\n\n${tooltip}` : tooltip,
+      card: () => ({
+        name: "Hide", usage: "", summary: detail, conditions: [],
+        rows: [...(whyNot ? [["Why not now", whyNot.text] as [string, string]] : []), ["What it does", tooltip]],
+      }),
+      usable: !whyNot,
       usage: "",
       selected: false,
       onClick: () => store.dispatch({ type: "hide", creatureId: creature.id }),
@@ -296,17 +327,25 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     if (store.controller !== "player") return [];
     const creature = activeCreature(store.state);
     const ready = store.powers.filter((power) => isReady(store.state, creature, power));
-    return [...standButton(), ...ready.map(powerButton), ...hideButton(), ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton(), ...pointChoice()];
+    const hide = hideButton();
+    // It only works right now, so it goes where nobody misses it.
+    const [now, later] = hideProblem(store.statBlocks, store.state) ? [[], hide] : [hide, []];
+    return [...now, ...standButton(), ...ready.map(powerButton), ...later, ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton(), ...pointChoice()];
   };
 
   /** Phones show it next to End turn, unless something else is there. */
   const pointChoice = () =>
     store.canUndoMove ? actionPointButton().map((button) => (button.classList.add("phone-only"), button)) : [];
 
+  let shownMove: LastMove | null = null;
   const renderPowers = () => {
     // Rebuilding the buttons would drop keyboard focus, so put it back afterwards.
     const focused = (document.activeElement as HTMLElement | null)?.dataset.powerId;
     powers.replaceChildren(...choices());
+    // After each move that lets someone hide, make sure the button can be seen.
+    const { lastMove } = activeCreature(store.state);
+    if (lastMove !== shownMove && powers.firstElementChild?.matches(HIDE_READY)) powers.scrollTop = 0;
+    shownMove = lastMove;
     if (focused) powers.querySelector<HTMLElement>(`[data-power-id="${focused}"]`)?.focus();
   };
 

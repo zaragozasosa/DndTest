@@ -17,8 +17,12 @@ import { DYING_ALPHA, FONT, MARK_RADIUS, TEAM_COLORS, TOKEN_RADIUS, drawDarkHalf
 import type { Point } from "./viewport";
 
 const STEP_MS = 110;
-/** Pause after each hit or miss, before whatever comes next. */
-const ATTACK_MS = 350;
+/** Pause after each hit or miss, before whatever comes next. Phones take longer, because the map is small. */
+const attackPause = () => (isPhone() ? 600 : 350);
+/** On phones, floating numbers and words are at least this big on the screen, and stay still for a moment. */
+const PHONE_NUMBER_SIZE = 30;
+const PHONE_WORD_SIZE = 20;
+const PHONE_HOLD_MS = 500;
 /** Pause before each monster action, so you can follow what happens. */
 const MONSTER_DELAY_MS = 500;
 const HP_BAR_WIDTH = TILE * 0.72;
@@ -372,43 +376,43 @@ export class BattleScene extends Phaser.Scene {
       case "attackRolled":
         if (event.outcome !== "miss") break; // the damage event shows the hit
         this.floatText(event.targetId, "Miss");
-        this.time.delayedCall(ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(attackPause(), () => this.playNext());
         return;
       case "secondChance":
         this.floatText(event.creatureId, "Second Chance!");
-        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(2 * attackPause(), () => this.playNext());
         return;
       case "heroicEffort":
         this.floatText(event.creatureId, "Heroic Effort!");
-        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(2 * attackPause(), () => this.playNext());
         return;
       case "damaged":
-        this.floatText(event.creatureId, event.sneakAttack > 0 ? `Sneak! -${event.amount}` : `-${event.amount}`);
+        this.floatText(event.creatureId, event.sneakAttack > 0 ? `Sneak!${isPhone() ? "\n" : " "}-${event.amount}` : `-${event.amount}`);
         this.showHp(event.creatureId, event.hp);
-        this.time.delayedCall(ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(attackPause(), () => this.playNext());
         return;
       case "deathSave":
         this.floatText(event.creatureId, `Death save: ${event.roll}`);
-        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(2 * attackPause(), () => this.playNext());
         return;
       case "healed":
         this.floatText(event.creatureId, `+${event.amount}`);
         this.showHp(event.creatureId, event.hp);
-        this.time.delayedCall(ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(attackPause(), () => this.playNext());
         return;
       case "raised":
         this.showHp(event.creatureId, getCreature(this.store.state, event.creatureId).hp);
         this.floatText(event.creatureId, "Raised!");
-        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(2 * attackPause(), () => this.playNext());
         return;
       case "transformed":
         this.tokens.get(event.creatureId)!.tentacles?.setVisible(true);
         this.floatText(event.creatureId, "Transforms!");
-        this.time.delayedCall(3 * ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(3 * attackPause(), () => this.playNext());
         return;
       case "stopped":
         this.floatText(event.creatureId, "Stopped");
-        this.time.delayedCall(ATTACK_MS, () => this.playNext());
+        this.time.delayedCall(attackPause(), () => this.playNext());
         return;
       case "swapped":
         for (const [id, to] of [[event.creatureId, event.to], [event.allyId, event.allyTo]] as const) {
@@ -453,17 +457,30 @@ export class BattleScene extends Phaser.Scene {
   private floatText(creatureId: string, message: string): void {
     // Use the token's position: during a move, the state is already at the destination.
     const { x, y } = this.tokens.get(creatureId)!.container;
+    const phone = isPhone();
+    const { zoom } = this.camera;
+    const smallest = phone ? ((/\d$/.test(message) && !message.includes(":") ? PHONE_NUMBER_SIZE : PHONE_WORD_SIZE) * window.devicePixelRatio) / zoom : 0;
+    const fontSize = Math.max(26, smallest);
     const text = this.add
-      .text(x, y - TILE * 0.3, message, { ...FONT, fontSize: "26px", stroke: "#000000", strokeThickness: 5 })
-      .setResolution(textResolution(this.camera.zoom))
+      .text(x, y - TILE * 0.3, message, { ...FONT, fontSize, align: "center", stroke: "#000000", strokeThickness: fontSize / 5 })
+      .setResolution(textResolution(zoom))
       .setOrigin(0.5)
       .setDepth(1);
+    if (phone) {
+      // Right above the token, but never past the edge of the screen.
+      const view = this.cameras.main.worldView;
+      text.setPosition(
+        Phaser.Math.Clamp(x, view.left + text.width / 2, Math.max(view.left + text.width / 2, view.right - text.width / 2)),
+        Math.max(view.top + text.height / 2, y - TILE * 0.25 - text.height / 2),
+      );
+    }
     this.tweens.add({
       targets: text,
-      y: y - TILE * 0.95,
+      y: text.y - TILE * (phone ? 0.3 : 0.65),
       alpha: { from: 1, to: 0 },
       ease: "Cubic.easeIn",
-      duration: 1100,
+      delay: phone ? PHONE_HOLD_MS : 0,
+      duration: phone ? 700 : 1100,
       onComplete: () => text.destroy(),
     });
   }

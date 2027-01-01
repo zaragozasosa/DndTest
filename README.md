@@ -95,6 +95,7 @@ remembers the choices in `localStorage`, but not battles.
 - Hazards are zones that belong to nobody, like the braziers in the Goblin hideout. Each battle lists its own
 - Hide (`src/rules/combat/hiding.ts`): a free action for the rogue, right after a move, that gives up the squares left. It needs superior cover or to be out of
   sight, and has -5 after moving more than 2 squares. With Cunning Sneak, any wall or thicket in the way is enough after ending 3 squares away, with no -5.
+  The button comes first when it can be used, and otherwise says what is missing.
   While choosing a move, a crossed-out eye marks the squares that could hide them from at least half of the enemies within 5 squares.
   A hidden hero has a dashed outline, and the enemies that can't see them have a crossed-out eye.
   They hide from each enemy separately, with one Stealth roll against 12, or 14 for

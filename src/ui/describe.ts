@@ -1,7 +1,7 @@
 // Rules text for people to read.
 import { BEACON_HEALING } from "../rules/combat/effects";
 import { DEADLY_FAILURES, activeCreature, getCreature, getStatBlock, isAlive, isBloodied, isDying } from "../rules/creatures";
-import type { ActiveCondition, ConditionType, Creature, DamageType, Defense, Effect, GameState, Power, Range, StatBlocks, Team, Usage } from "../rules/types";
+import type { ActiveCondition, ConditionType, Creature, DamageRoll, DamageType, Defense, Effect, GameState, Power, Range, StatBlocks, Team, Usage } from "../rules/types";
 import type { Weapon } from "../rules/character/types";
 
 export const DEFENSE_NAMES: Record<Defense, string> = { ac: "AC", fortitude: "Fortitude", reflex: "Reflex", will: "Will" };
@@ -69,6 +69,23 @@ export const signed = (value: number): string => (value < 0 ? `${value}` : `+${v
 
 /** "necrotic damage", or just "damage". */
 export const damageName = (type?: DamageType): string => (type ? `${type} damage` : "damage");
+
+/**
+ * How damage adds up, like "7 (1d8) + 5 + 9 (2d8 Sneak Attack)". changed is what a weakness added or a
+ * resistance took off. Empty if it's just a fixed amount, with nothing to explain.
+ */
+export function describeRoll({ parts, critical, halved }: DamageRoll, changed = 0, type?: DamageType): string {
+  if (!parts.some(({ dice }) => dice) && parts.length < 2 && halved === 0 && changed === 0) return "";
+  const join = (amount: number, i: number) => (i === 0 ? `${amount}` : `${amount < 0 ? "-" : "+"} ${Math.abs(amount)}`);
+  const sum = parts.map(({ amount, dice, from }, i) => {
+    const maximum = critical && dice && from !== "high crit" ? "max" : "";
+    const notes = [maximum, dice, from].filter(Boolean).join(" ");
+    return `${join(amount, i)}${notes ? ` (${notes})` : ""}`;
+  }).join(" ");
+  const half = ["", ", halved", ", halved twice"][halved];
+  const change = changed === 0 ? "" : `${half ? "," : ""} ${join(changed, 1)} (${changed > 0 ? "weak to" : "resists"} ${type})`;
+  return `${sum}${half}${change}`;
+}
 
 /** What its brutal and high crit properties do. Empty if it has neither. */
 export const weaponExtras = ({ dice, brutal, highCrit }: Weapon): string =>

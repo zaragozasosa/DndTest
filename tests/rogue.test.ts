@@ -11,6 +11,20 @@ import { legalMoves, stepSquares } from "../src/rules/combat/legal";
 import { act, attacks, battle, end, firstHits, go, patch, posOf, until, use, withBow, type Applied } from "./testBattle";
 import type { GameState } from "../src/rules/types";
 
+it("keeps track of how every attack's damage adds up", () => {
+  let checked = 0;
+  for (let rng = 0; rng < 60; rng++) {
+    const start = { ...battle({ rogue: [1, 1], fighter: [3, 1], g1: [2, 1] }), rng };
+    for (const event of act(start, use("sly-flourish", "g1", "rogue")).events) {
+      if (event.type !== "damaged" || !event.rolled) continue;
+      const sum = event.rolled.parts.reduce((total, { amount }) => total + amount, 0);
+      expect(Math.floor(sum / 2 ** event.rolled.halved) + (event.changed ?? 0)).toBe(event.amount);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(20);
+});
+
 const damageIn = ({ events }: Applied) => events.find((e) => e.type === "damaged")!;
 const bonusOf = ({ events }: Applied) => {
   const [attack] = attacks(events);
