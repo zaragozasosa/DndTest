@@ -787,12 +787,7 @@ body.choosing > :not(#tutorial, #party) {
 }
 
 #party footer {
-  justify-content: flex-end;
   border-top: 1px solid #3d4350;
-}
-
-#party footer p {
-  margin-right: auto;
 }
 
 #party header p {
@@ -853,9 +848,11 @@ body.choosing > :not(#tutorial, #party) {
 
 #party .status {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+}
+
+#party .status button {
+  margin-left: auto;
 }
 
 #party .scores {
@@ -928,6 +925,40 @@ body.choosing > :not(#tutorial, #party) {
   #party {
     height: auto;
     min-height: 100dvh;
+  }
+
+  /* The whole page scrolls, except the way to start the battle and what is still missing for it. */
+  #party header,
+  #party footer {
+    position: sticky;
+    z-index: 1;
+    background: var(--panel);
+  }
+
+  #party header {
+    top: 0;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  #party footer {
+    bottom: 0;
+    padding: 8px 12px;
+  }
+
+  #party :is(h1, header p) {
+    display: none;
+  }
+
+  #party .tabs {
+    width: 100%;
+    order: 1;
+  }
+
+  #party .tabs button {
+    flex: 1;
+    padding: 4px 0;
   }
 
   #party-content,

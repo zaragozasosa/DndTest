@@ -3,7 +3,6 @@ import { getWinner } from "../rules/creatures";
 import type { Battle } from "../rules/types";
 import type { BattleStore } from "../store";
 import { byId } from "./dom";
-import { keepLocks } from "./partySave";
 
 const PARAMETER = "battle";
 
@@ -13,12 +12,10 @@ export const battleFromAddress = (battles: Battle[]): Battle | undefined =>
 
 /** Go to a battle by loading the page again. It starts on the party screen. */
 export const play = (battle: Battle): void => {
-  keepLocks();
   location.assign(`?${PARAMETER}=${battle.id}`);
 };
 
 export const openTutorial = (): void => {
-  keepLocks();
   location.assign(location.pathname);
 };
 

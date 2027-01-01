@@ -60,8 +60,7 @@ The game opens on the Tutorial screen, which lists the four fights in `src/data/
 address goes straight to one. The party screen before each battle changes a hero's ability scores (22-point buy), main weapon, at-will
 powers and feats.
 What each hero can pick is in `src/data/heroes/options.ts`, and the rules for it are in
-`src/rules/character/choices.ts`. The hero files are the defaults. Heroes who finish a battle, won or lost,
-are locked until you choose "Rebuild party" or start the game again by opening or refreshing the page. The browser
+`src/rules/character/choices.ts`. The hero files are the defaults. Heroes can be changed before every battle. The browser
 remembers the choices in `localStorage`, but not battles.
 
 ## Working now

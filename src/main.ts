@@ -17,7 +17,6 @@ import { byId } from "./ui/dom";
 import { setupMapGuide } from "./ui/mapGuide";
 import { setupMonsterSheet } from "./ui/monsterSheet";
 import { battleFromAddress, setupNavigation } from "./ui/navigation";
-import { lockHeroes, locksOnLoad } from "./ui/partySave";
 import { setupParty } from "./ui/partySetup";
 import { setupSidebar } from "./ui/sidebar";
 import { setupTabs } from "./ui/tabs";
@@ -27,7 +26,6 @@ const battle = battleFromAddress(battles);
 if (battle) {
   setupParty(heroOptions, battle, (heroes) => begin(battle, heroes));
 } else {
-  locksOnLoad();
   setupTutorial(battles, (show) => battlePictures(battles, show));
 }
 
@@ -45,9 +43,6 @@ function begin(battle: Battle, heroes: Record<string, Hero>): void {
   setupTabs(store);
   setupDecision(store);
   setupNavigation(store, battles, battle);
-  store.subscribe((events) => {
-    if (events.some((event) => event.type === "battleEnded")) lockHeroes(Object.keys(heroes));
-  });
 
   // Fill the panel, using every pixel of high-resolution screens. style.css stretches the canvas to fit.
   const panel = byId("map");
