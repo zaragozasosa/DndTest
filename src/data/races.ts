@@ -15,9 +15,9 @@ export const human: Race = {
   bonusSkill: true,
 };
 
-/** From the Neverwinter Campaign Setting. */
-export const shieldDwarf: Race = {
-  name: "Shield dwarf",
+/** Their saving throw bonus against poison isn't in the game yet. */
+export const dwarf: Race = {
+  name: "Dwarf",
   speed: 5,
   defenses: {},
   abilityBonus: { always: ["con"], choose: ["str", "wis"] },
@@ -30,7 +30,7 @@ export const shieldDwarf: Race = {
       text: "Pushes and slides move you 1 square less.",
       grants: { standYourGround: 1 },
     },
-    { name: "Shield Proficiency", text: "Can use a light shield, in place of the usual dwarven weapon training." },
+    { name: "Dwarven Weapon Proficiency", text: "Can use a warhammer." },
   ],
 };
 

@@ -11,7 +11,7 @@ import { reachableSquares, samePos, terrainAt } from "../src/rules/grid";
 import type { GameState, Pos } from "../src/rules/types";
 import { patch } from "./testBattle";
 
-describe.each(battles)("$name", ({ map, spawns }) => {
+describe.each(battles)("$name", ({ map, spawns, hazards }) => {
   it("has both sides standing on their own free squares", () => {
     expect(new Set(spawns.map((s) => s.team)).size).toBe(2);
     for (const spawn of spawns) {
@@ -23,7 +23,7 @@ describe.each(battles)("$name", ({ map, spawns }) => {
 
   it("always finishes, with only legal actions", () => {
     for (let seed = 1; seed <= 10; seed++) {
-      let { state } = startBattle(statBlocks, map, spawns, seed);
+      let { state } = startBattle(statBlocks, map, spawns, seed, hazards);
       for (let i = 0; i < 1500 && !getWinner(state); i++) {
         const result = applyAction(statBlocks, state, chooseAction(statBlocks, state));
         if (!result.ok) throw new Error(result.reason);
@@ -34,7 +34,7 @@ describe.each(battles)("$name", ({ map, spawns }) => {
   });
 });
 
-it.each(["goblin-hideout", "crypt", "kobold-lair"])("starts the %s with no hero in reach on a monster's first turn", (id) => {
+it.each(["goblin-hideout", "crypt", "ritual"])("starts the %s with no hero in reach on a monster's first turn", (id) => {
   const { map, spawns } = battles.find((battle) => battle.id === id)!;
   const { state } = startBattle(statBlocks, map, spawns, 1);
   for (const monster of state.creatures.filter((c) => c.team === "monsters")) {

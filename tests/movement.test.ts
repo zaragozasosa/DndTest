@@ -1,6 +1,6 @@
 // Moving in parts.
 import { expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
 import { applyAction } from "../src/rules/combat/engine";
 import { legalMoves, legalNewMoves } from "../src/rules/combat/legal";
 import { getCreature } from "../src/rules/creatures";

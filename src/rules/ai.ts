@@ -1,16 +1,16 @@
-import { attackBonus, damageBonus, sneakAttackDice } from "./combat/modifiers";
+import { attackBonus, damageBonus, shieldMate, sneakAttackDice, targetDefense } from "./combat/modifiers";
 import {
-  activeCreature, basicAttack, canSpendActionPoint, defenseOf, getCreature, getStatBlock, hasCondition, isAlive, isArea, isAttack, isBloodied,
+  activeCreature, basicAttack, canSpendActionPoint, damageTaken, getCreature, getStatBlock, hasCondition, isAlive, isArea, isAttack, isBloodied, isDying,
   isReady, mainWeapon, otherWeapons, provokesWhenUsed,
 } from "./creatures";
 import { averageDice, maxDice } from "./dice";
 import { attackOutcome } from "./combat/attacks";
-import { cleaveTarget } from "./combat/effects";
+import { cleaveTarget, forcedPath } from "./combat/effects";
 import { blastsFrom, challengerOf, legalNewMoves, legalShifts, opportunityAttackers, routesFor, targetsFrom } from "./combat/legal";
 import { spendActionPoint, updateCreature, wield } from "./combat/step";
 import { distance, hasConcealment, samePos } from "./grid";
-import { inZone, zoneAffects } from "./zones";
-import type { Action, Advantage, AttackKind, AttackPower, Creature, Dice, GameState, Pos, StatBlocks } from "./types";
+import { inZone, zoneAffects, zonesEntered } from "./zones";
+import type { Action, Advantage, AttackKind, AttackPower, Creature, Dice, GameState, Pos, StatBlocks, Zone } from "./types";
 
 /** Just enough to prefer the shorter walk between equally good attacks. */
 const WALKING_PENALTY = 0.001;
@@ -18,6 +18,8 @@ const WALKING_PENALTY = 0.001;
 const SIDE_EFFECT_BONUS = 0.02;
 /** Worth a few extra steps, but not a worse attack. */
 const CONCEALMENT_BONUS = 0.01;
+/** Staying in a shield wall. */
+const SHIELD_WALL_BONUS = 0.08;
 /** Dazing and blinding are worth more: they spoil the target's turn and give everyone combat advantage. */
 const DISABLE_BONUS = 0.15;
 /** Healing a bloodied ally along the way. */
@@ -36,10 +38,21 @@ const SWITCH_PENALTY = 0.05;
 export function chooseAction(statBlocks: StatBlocks, state: GameState): Action {
   const { actions, movementLeft } = activeCreature(state);
   const action = planAction(statBlocks, state);
-  if (action.type === "endTurn") return readyMainWeapon(statBlocks, state) ?? action;
+  if (action.type === "endTurn") return leaveEruption(statBlocks, state) ?? readyMainWeapon(statBlocks, state) ?? action;
   if (movementLeft === 0 && actions.move) return action;
   // It plans whole moves, so it gives up whatever is left of the last one.
   return action.type === "move" ? { ...action, newMove: true } : action;
+}
+
+/** Don't end the turn where something is about to erupt, if there is a move left and a safe way out. */
+function leaveEruption(statBlocks: StatBlocks, state: GameState): Action | undefined {
+  const creature = activeCreature(state);
+  const danger = (pos: Pos) => state.zones.some((zone) => zone.erupts && zoneAffects(zone, creature) && inZone(zone, pos));
+  if (!creature.actions.move || !danger(creature.pos)) return undefined;
+  const out = legalNewMoves(statBlocks, state)
+    .filter(({ pos, provokes, hazards }) => !danger(pos) && provokes.length === 0 && hazards.length === 0)
+    .sort((a, b) => a.cost - b.cost)[0];
+  return out && { type: "move", creatureId: creature.id, to: out.pos, newMove: true };
 }
 
 /** With a minor action to spare, get ready for opportunity attacks. */
@@ -70,6 +83,11 @@ function planAction(statBlocks: StatBlocks, state: GameState): Action {
   // Healing comes first: it may only cost a minor action.
   const healing = bestHeal(statBlocks, state, creature);
   if (healing) return { type: "usePower", creatureId, ...healing };
+  const prone = hasCondition(creature, "prone");
+  // It costs nothing extra, unless being dazed means choosing between that and an attack.
+  if (prone && creature.actions.move && !hasCondition(creature, "dazed")) return { type: "standUp", creatureId };
+  const raising = bestRaise(statBlocks, state, creature);
+  if (raising) return { type: "usePower", creatureId, ...raising };
   if (!creature.actions.standard) {
     // Spend an action point as soon as it would buy another attack.
     if (canSpendActionPoint(state, creature)) {
@@ -79,29 +97,65 @@ function planAction(statBlocks: StatBlocks, state: GameState): Action {
     return { type: "endTurn", creatureId };
   }
 
+  const eruption = bestEruption(statBlocks, state, creature);
+  if (eruption) return { type: "usePower", creatureId, ...eruption };
+
   const attack = bestAttack(statBlocks, state, creature);
   const weapon = betterWeapon(statBlocks, state, attack);
   if (weapon) return { type: "switchWeapon", creatureId, weapon };
   if (attack) {
     return attack.how === "stay"
-      ? { type: "usePower", creatureId, powerId: attack.power.id, targetId: attack.target.id, to: attack.center }
+      ? { type: "usePower", creatureId, powerId: attack.power.id, targetId: attack.target.id, to: attack.center, alsoTargetId: attack.alsoTarget?.id }
       : { type: attack.how, creatureId, to: attack.from };
   }
 
+  if (prone) return { type: "standUp", creatureId };
+
+  // With two actions it would rush far ahead of its allies, so it only uses its move.
+  const { features } = getStatBlock(statBlocks, creature.statBlockId);
+  if (features?.twoActions && !creature.actions.move) return { type: "endTurn", creatureId };
   const to = approach(statBlocks, state, creature);
   return to ? { type: "move", creatureId, to } : { type: "endTurn", creatureId };
 }
 
-/** A healing power to use on a bloodied ally, or on itself: the first one ready, on whoever is worst off. */
+/** A healing power to use on a bloodied or dying ally, or on itself: the first one ready, on whoever is worst off. */
 function bestHeal(
   statBlocks: StatBlocks, state: GameState, creature: Creature,
 ): { powerId: string; targetId: string } | undefined {
   const share = (c: Creature) => c.hp / getStatBlock(statBlocks, c.statBlockId).maxHp;
   for (const power of getStatBlock(statBlocks, creature.statBlockId).powers) {
-    if (isAttack(power) || power.target.type === "teleport" || !isReady(state, creature, power)) continue;
+    if (isAttack(power) || isArea(power) || ["teleport", "fallen"].includes(power.target.type) || !isReady(state, creature, power)) continue;
     const target = targetsFrom(statBlocks, state, creature, creature.pos, power)
-      .filter((c) => isBloodied(statBlocks, c))
+      .filter((c) => isBloodied(statBlocks, c) || isDying(c))
       .sort((a, b) => share(a) - share(b))[0];
+    if (target) return { powerId: power.id, targetId: target.id };
+  }
+  return undefined;
+}
+
+/** Where to start an eruption: wherever it catches the most enemies. Not while someone could punish it. */
+function bestEruption(
+  statBlocks: StatBlocks, state: GameState, creature: Creature,
+): { powerId: string; targetId: string; to: Pos } | undefined {
+  if (opportunityAttackers(statBlocks, state, creature, creature.pos).length > 0) return undefined;
+  for (const power of getStatBlock(statBlocks, creature.statBlockId).powers) {
+    if (power.zone?.lasts !== "eruption" || !isReady(state, creature, power)) continue;
+    const blast = blastsFrom(statBlocks, state, creature, creature.pos, power).sort((a, b) => b.targets.length - a.targets.length)[0];
+    if (blast) return { powerId: power.id, targetId: blast.targets[0].id, to: blast.center };
+  }
+  return undefined;
+}
+
+/** Raise the fallen ally closest to an enemy. A dazed creature would rather attack. */
+function bestRaise(
+  statBlocks: StatBlocks, state: GameState, creature: Creature,
+): { powerId: string; targetId: string } | undefined {
+  if (hasCondition(creature, "dazed") && creature.actions.standard) return undefined;
+  const enemies = state.creatures.filter((c) => isAlive(c) && c.team !== creature.team);
+  const gap = (c: Creature) => Math.min(...enemies.map((enemy) => distance(enemy.pos, c.pos)));
+  for (const power of getStatBlock(statBlocks, creature.statBlockId).powers) {
+    if (power.target.type !== "fallen" || !isReady(state, creature, power)) continue;
+    const target = targetsFrom(statBlocks, state, creature, creature.pos, power).sort((a, b) => gap(a) - gap(b))[0];
     if (target) return { powerId: power.id, targetId: target.id };
   }
   return undefined;
@@ -115,6 +169,8 @@ interface AttackPlan {
   from: Pos;
   power: AttackPower;
   target: Creature;
+  /** For powers that can attack two. */
+  alsoTarget?: Creature;
   /** Where to aim, for a blast. */
   center?: Pos;
   score: number;
@@ -136,10 +192,11 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
   const riskFrom = (enemy: Creature, kind: AttackKind) =>
     damageShare(statBlocks, state, enemy, basicAttack(statBlocks, enemy)!, creature, kind);
   /** Zones hurt whoever enters them, and some hurt whoever stays. */
-  const zoneRisk = (hazards: string[], pos: Pos) =>
+  const zoneRisk = (hazards: string[], pos: Pos, stays: boolean) =>
     state.zones
-      .filter((zone) => hazards.includes(zone.id) || (zone.endTurn && zoneAffects(zone, creature) && inZone(zone, pos)))
-      .reduce((sum, zone) => sum + Math.min(1, zone.damage / creature.hp) + (zone.slows ? SIDE_EFFECT_BONUS : 0), 0);
+      // Whoever attacks without moving can still walk out of an eruption afterwards.
+      .filter((zone) => hazards.includes(zone.id) || ((zone.endTurn || (zone.erupts && !stays)) && zoneAffects(zone, creature) && inZone(zone, pos)))
+      .reduce((sum, zone) => sum + Math.min(1, damageTaken(getStatBlock(statBlocks, creature.statBlockId), zone.damage, zone.damageType) / creature.hp) + (zone.slows ? SIDE_EFFECT_BONUS : 0), 0);
   const shiftChallenger = challengerOf(statBlocks, state, creature, creature.pos);
 
   let best: AttackPlan | null = null;
@@ -154,7 +211,7 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
 
       // Getting there: opportunity attacks may hurt, and some stop the move entirely.
       const provoked = provokes.map((id) => getCreature(state, id));
-      let risk = provoked.reduce((sum, enemy) => sum + riskFrom(enemy, "opportunity"), zoneRisk(hazards, pos));
+      let risk = provoked.reduce((sum, enemy) => sum + riskFrom(enemy, "opportunity"), zoneRisk(hazards, pos, how === "stay"));
       let arrives = 1;
       for (const enemy of provoked) {
         if (getStatBlock(statBlocks, enemy.statBlockId).features?.combatSuperiority === undefined) continue;
@@ -172,19 +229,25 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
       }
       const challenger = challengedForShift ? undefined : challengerOf(statBlocks, state, creature, pos);
 
+      const worth = (target: Creature, center?: Pos) =>
+        damageShare(statBlocks, state, inPlace, power, target, "normal", center) + sideEffects(statBlocks, state, inPlace, power, target, center);
+      if (power.maxTargets && options.length > 1) {
+        const ranked = options.map(({ targets: [target] }) => ({ target, value: worth(target) })).sort((a, b) => b.value - a.value);
+        options.splice(0, options.length, { targets: ranked.slice(0, power.maxTargets).map(({ target }) => target) });
+      }
+
       for (const { targets, center } of options) {
         const ignored = challenger && !targets.some((target) => target.id === challenger.id);
         const challengeRisk = ignored ? riskFrom(challenger, "challenge") : 0;
         const gain = targets.reduce(
           (sum, target) =>
-            sum + (target.team === creature.team ? -ALLY_PENALTY : 1) *
-            (damageShare(statBlocks, state, inPlace, power, target, "normal") +
-            sideEffects(statBlocks, state, inPlace, power, target)),
+            sum + (target.team === creature.team ? -ALLY_PENALTY : 1) * worth(target, center),
           power.effect ? HEAL_BONUS * bloodiedFriends(statBlocks, state, creature) : 0,
         );
         const hidden = hasConcealment(state.map, pos) ? CONCEALMENT_BONUS : 0;
-        const score = gain * arrives - risk - challengeRisk + hidden - cost * WALKING_PENALTY;
-        if (!best || score > best.score) best = { how, from: pos, power, target: targets[0], center, score };
+        const walled = shieldMate(statBlocks, state, inPlace) ? SHIELD_WALL_BONUS : 0;
+        const score = gain * arrives - risk - challengeRisk + hidden + walled - cost * WALKING_PENALTY;
+        if (!best || score > best.score) best = { how, from: pos, power, target: targets[0], alsoTarget: power.maxTargets && targets[1], center, score };
       }
     }
   }
@@ -194,9 +257,10 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
 /** Chances, from 0 to 1. `hit` includes criticals. */
 function hitChance(
   statBlocks: StatBlocks, state: GameState, attacker: Creature, power: AttackPower, target: Creature, kind: AttackKind,
+  origin?: Pos,
 ): { hit: number; critical: number; advantage: Advantage | null } {
-  const { bonus, advantage } = attackBonus(statBlocks, state, attacker, power, target, kind);
-  const defense = defenseOf(statBlocks, target, power.attack.vs, kind);
+  const { bonus, advantage } = attackBonus(statBlocks, state, attacker, power, target, kind, origin);
+  const defense = targetDefense(statBlocks, state, target, power.attack.vs, kind);
   let hits = 0;
   let criticals = 0;
   for (let roll = 1; roll <= 20; roll++) {
@@ -210,16 +274,20 @@ function hitChance(
 /** Average damage to the target per use, counting misses and criticals. */
 export function expectedDamage(
   statBlocks: StatBlocks, state: GameState, attacker: Creature, power: AttackPower, target: Creature,
-  kind: AttackKind = "normal",
+  kind: AttackKind = "normal", origin?: Pos,
 ): number {
-  const { hit, critical, advantage } = hitChance(statBlocks, state, attacker, power, target, kind);
-  const average = (dice?: Dice) => dice === undefined ? 0 : (hit - critical) * averageDice(dice) + critical * maxDice(dice);
+  const { hit, critical, advantage } = hitChance(statBlocks, state, attacker, power, target, kind, origin);
+  const average = (dice?: Dice, brutal?: number) => dice === undefined ? 0 : (hit - critical) * averageDice(dice, brutal) + critical * maxDice(dice);
   const sneakAttack = sneakAttackDice(statBlocks, attacker, advantage);
+  const block = getStatBlock(statBlocks, target.statBlockId);
   const total = power.hit.reduce(
     (total, effect) => {
       if (effect.type !== "damage") return total;
-      const onMiss = power.halfOnMiss ? ((1 - hit) * ((effect.dice ? averageDice(effect.dice) : 0) + effect.bonus)) / 2 : 0;
-      return total + hit * effect.bonus + average(effect.dice) + onMiss;
+      const usual = (effect.dice ? averageDice(effect.dice, effect.brutal) : 0) + effect.bonus;
+      const highCrit = effect.critDice ? critical * averageDice(effect.critDice, effect.brutal) : 0;
+      const change = (amount: number) => damageTaken(block, amount, effect.damageType) - amount;
+      const onMiss = power.halfOnMiss ? (1 - hit) * (usual / 2 + change(usual / 2)) : 0;
+      return total + hit * (effect.bonus + change(usual)) + average(effect.dice, effect.brutal) + highCrit + onMiss;
     },
     (1 - hit) * (power.missDamage ?? 0) + (sneakAttack ? average(sneakAttack) : 0) + hit * damageBonus(statBlocks, attacker, power, advantage),
   );
@@ -229,25 +297,50 @@ export function expectedDamage(
 /** Share of the target's remaining HP an attack should remove, from 0 to 1. */
 const damageShare = (
   statBlocks: StatBlocks, state: GameState, attacker: Creature, power: AttackPower, target: Creature, kind: AttackKind,
-): number => Math.min(1, expectedDamage(statBlocks, state, attacker, power, target, kind) / target.hp);
+  origin?: Pos,
+): number => Math.min(1, expectedDamage(statBlocks, state, attacker, power, target, kind, origin) / target.hp);
 
 const bloodiedFriends = (statBlocks: StatBlocks, state: GameState, creature: Creature): number =>
-  state.creatures.filter((c) => c.team === creature.team && isBloodied(statBlocks, c)).length;
+  state.creatures.filter((c) => c.team === creature.team && (isBloodied(statBlocks, c) || isDying(c))).length;
 
 /** What a power's extra effects are worth, on the same scale as damageShare. */
 function sideEffects(
-  statBlocks: StatBlocks, state: GameState, creature: Creature, power: AttackPower, target: Creature,
+  statBlocks: StatBlocks, state: GameState, creature: Creature, power: AttackPower, target: Creature, origin?: Pos,
 ): number {
   const value = power.hit.reduce((sum, effect) => {
     if (effect.type === "damage") return sum;
-    const disables = effect.type === "condition" && ["dazed", "blinded", "weakened"].includes(effect.condition);
+    const disables = effect.type === "condition" &&
+      (["dazed", "blinded", "weakened"].includes(effect.condition) || (effect.condition === "prone" && !hasCondition(target, "prone")));
     if (disables) return sum + DISABLE_BONUS;
+    if (effect.type === "flee") {
+      // Whoever stands next to it gets a free attack as it runs.
+      const free = opportunityAttackers(statBlocks, state, target, target.pos);
+      return free.reduce(
+        (total, ally) => total + damageShare(statBlocks, state, ally, basicAttack(statBlocks, ally)!, target, "opportunity"),
+        sum + SIDE_EFFECT_BONUS,
+      );
+    }
+    if (effect.type === "push" || effect.type === "pull" || effect.type === "pushAndFollow") {
+      const [squares, way] = effect.type === "pushAndFollow" ? [1, "away" as const] : [effect.squares, effect.type === "push" ? "away" as const : "towards" as const];
+      const path = forcedPath(statBlocks, state, creature.pos, target, squares, way);
+      const end = path.at(-1);
+      if (!end) return sum;
+      const share = (zone: Zone) => Math.min(1, damageTaken(getStatBlock(statBlocks, target.statBlockId), zone.damage, zone.damageType) / target.hp);
+      // Into a fire hurts right away.
+      const entered = new Set(path.flatMap((pos, i) => zonesEntered(state, target, path[i - 1] ?? target.pos, pos)));
+      const burns = [...entered].reduce((total, zone) => total + share(zone), 0);
+      // Into an eruption is good, and out of one is bad.
+      const waiting = (pos: Pos) => state.zones
+        .filter((zone) => zone.erupts && zoneAffects(zone, target) && inZone(zone, pos))
+        .reduce((total, zone) => total + share(zone) / 2, 0);
+      return sum + SIDE_EFFECT_BONUS + burns + waiting(end) - waiting(target.pos);
+    }
     if (effect.type === "healAlly" && bloodiedFriends(statBlocks, state, creature) > 0) return sum + HEAL_BONUS;
     if (effect.type !== "damageAnother") return sum + SIDE_EFFECT_BONUS;
     const other = cleaveTarget(state, creature, creature.pos, target.id);
     return other ? sum + Math.min(1, effect.amount / other.hp) : sum;
   }, 0);
-  return value * hitChance(statBlocks, state, creature, power, target, "normal").hit;
+  return value === 0 ? 0 : value * hitChance(statBlocks, state, creature, power, target, "normal", origin).hit;
 }
 
 /** Where to move when nothing can be attacked this turn, or null to stay put. */

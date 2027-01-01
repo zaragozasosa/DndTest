@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firstMap, firstSpawns } from "../src/data/battles/firstBattle";
-import { statBlocks as gameStatBlocks } from "../src/data/statBlocks";
+import { statBlocks as gameStatBlocks } from "./testParty";
 import { chooseAction, expectedDamage } from "../src/rules/ai";
 import { getCreature, getWinner } from "../src/rules/creatures";
 import { applyAction } from "../src/rules/combat/engine";

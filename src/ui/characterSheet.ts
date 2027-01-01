@@ -1,10 +1,10 @@
-import { ABILITY_NAMES, SKILLS, SKILL_NAMES, trainedSkillsOf } from "../rules/character/buildHero";
+import { ABILITY_NAMES, SKILLS, SKILL_NAMES, implementOf, rangeOf, trainedSkillsOf } from "../rules/character/buildHero";
 import type { Ability, Feature, Hero, HeroPower } from "../rules/character/types";
-import { HEROIC_EFFORT, SECOND_CHANCE, activeCreature, isAlive, isBloodied, surgeValue, usesLeft } from "../rules/creatures";
+import { getCreature, HEROIC_EFFORT, SECOND_CHANCE, activeCreature, isAlive, isBloodied, isDying, surgeValue, usesLeft } from "../rules/creatures";
 import { totalBonus } from "../rules/bonuses";
 import type { Bonus, Creature, GameState } from "../rules/types";
 import type { BattleStore } from "../store";
-import { CONDITION_NAMES, describePower, signed } from "./describe";
+import { describeCondition, describePower, signed, weaponExtras } from "./describe";
 import { byId, element } from "./dom";
 
 /** "10 base + 7 Scale armor - 1 something" */
@@ -89,18 +89,39 @@ function powers({ statBlock, attackParts }: Hero, state: GameState, creature: Cr
   return group("section", "", element("h3", "Powers"), group("ul", "entries powers", ...items));
 }
 
-function gear({ character }: Hero): HTMLElement {
-  const { armor, shield } = character;
+/** What the hero wears and carries. */
+export function equipment({ character }: Hero): HTMLElement {
+  const { armor, shield, race } = character;
   const weapons = new Set(character.powers.flatMap(({ attack }: HeroPower) => (attack?.weapon ? [attack.weapon] : [])));
   const lines = [
-    `${armor.name}: +${armor.ac} AC${armor.speedPenalty ? `, -${armor.speedPenalty} speed` : ""}`,
+    `${armor.name}: +${armor.ac} AC${armor.speedPenalty && !race.ignoresArmorSpeed ? `, -${armor.speedPenalty} speed` : ""}`,
     ...(shield ? [`${shield.name}: +${shield.bonus} AC and Reflex`] : []),
     ...[...weapons].map(
-      ({ name, dice, proficiency, range }) =>
-        `${name}: ${dice} damage, +${proficiency} proficiency${range ? `, range ${range}` : ""}`,
+      (weapon) => {
+        const { name, dice, proficiency, reach, twoHanded } = weapon;
+        const range = rangeOf(character, weapon);
+        const extras = weaponExtras(weapon);
+        return `${name}: ${dice} damage, +${proficiency} proficiency${range ? `, range ${range}` : ""}${reach ? `, reach ${reach}` : ""}${twoHanded ? ", two-handed" : ""}${extras && `, ${extras}`}`;
+      },
     ),
+    // A staff is already listed as a weapon.
+    ...(implementOf(character) === "holy symbol" ? ["Holy symbol: for prayers that don't use a weapon"] : []),
   ];
-  return group("section", "", element("h3", "Gear"), group("ul", "gear", ...lines.map((line) => element("li", line))));
+  return group("section", "", element("h3", "Equipment"), group("ul", "gear", ...lines.map((line) => element("li", line))));
+}
+
+/** Buffs and debuffs on a creature right now. `others` are any that aren't conditions. */
+export function effects(state: GameState, creature: Creature, more: { name: string; text: string }[] = []): HTMLElement {
+  const names = creature.hiddenFrom.map((id) => getCreature(state, id).name).join(", ");
+  const hidden = {
+    name: "Hidden",
+    text: `From ${names}. Combat advantage against them, and they get -5 to hit you and no opportunity attacks. Until you attack, move more than 2 squares, or they can see you clearly.`,
+  };
+  const others = names ? [hidden, ...more] : more;
+  if (creature.conditions.length + others.length === 0) {
+    return group("section", "", element("h3", "Effects"), element("p", "None right now.", "detail"));
+  }
+  return features("Effects", [...others, ...creature.conditions.map((condition) => describeCondition(state, condition))]);
 }
 
 /** A read-only sheet for the heroes. Returns a function that opens it for one of them. */
@@ -119,15 +140,15 @@ export function setupCharacterSheet(store: BattleStore, heroes: Record<string, H
     const { level, race, class: characterClass, feats = [] } = hero.character;
 
     byId("sheet-name").textContent = creature.name;
-    const conditions = isAlive(creature) ? creature.conditions.map((c) => CONDITION_NAMES[c.type]) : ["defeated"];
-    byId("sheet-summary").textContent = [`Level ${level} ${race.name} ${characterClass.name}`, ...conditions].join(", ");
+    byId("sheet-summary").textContent = `Level ${level} ${race.name} ${characterClass.name}${isAlive(creature) ? "" : isDying(creature) ? ", dying" : ", dead"}`;
     for (const tab of tabs.querySelectorAll("button")) {
       tab.setAttribute("aria-pressed", String(tab.dataset.creatureId === shownId));
     }
     content.replaceChildren(
-      group("div", "", abilities(hero), numbers(store, hero, creature), skills(hero), gear(hero)),
+      group("div", "", abilities(hero), numbers(store, hero, creature), skills(hero), equipment(hero)),
       group(
         "div", "",
+        effects(store.state, creature),
         features(`${characterClass.name} features`, hero.features),
         features(`${race.name} traits`, hero.traits.map((feature) =>
           (feature.grants?.secondChance && creature.usedPowers.includes(SECOND_CHANCE)) ||

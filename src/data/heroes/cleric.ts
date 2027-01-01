@@ -1,44 +1,44 @@
 import type { Character } from "../../rules/character/types";
 import { cleric as clericClass } from "../classes";
-import { toughness } from "../feats";
-import { chainmail, lightShield, mace } from "../gear";
-import { shieldDwarf } from "../races";
+import { battleHealer } from "../feats";
+import { chainmail, warhammer } from "../gear";
+import { dwarf } from "../races";
 import { secondWind } from "./secondWind";
 
 export const cleric: Character = {
   id: "cleric",
   name: "Cleric",
   level: 1,
-  race: shieldDwarf,
+  race: dwarf,
   class: clericClass,
   // Includes the dwarf's +2 Constitution and +2 Strength.
-  abilities: { str: 18, con: 14, dex: 10, int: 8, wis: 16, cha: 12 },
+  abilities: { str: 18, con: 12, dex: 10, int: 12, wis: 16, cha: 10 },
   racialBonus: "str",
   trainedSkills: ["arcana", "heal", "insight"],
+  build: "healers-lore",
   armor: chainmail,
-  shield: lightShield,
-  feats: [toughness],
+  feats: [battleHealer],
   powers: [
     {
-      id: "mace",
+      id: "melee-basic",
       name: "Melee basic attack",
       action: "standard",
       basic: true,
-      attack: { weapon: mace, ability: "str", vs: "ac" },
+      attack: { weapon: warhammer, ability: "str", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }],
     },
     {
       id: "righteous-brand",
       name: "Righteous Brand",
       action: "standard",
-      attack: { weapon: mace, ability: "str", vs: "ac" },
+      attack: { weapon: warhammer, ability: "str", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }, { type: "brand", range: 5 }],
     },
     {
       id: "priests-shield",
       name: "Priest's Shield",
       action: "standard",
-      attack: { weapon: mace, ability: "str", vs: "ac" },
+      attack: { weapon: warhammer, ability: "str", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }, { type: "shieldAlly" }],
     },
     {
@@ -46,7 +46,7 @@ export const cleric: Character = {
       name: "Healing Strike",
       action: "standard",
       usage: "encounter",
-      attack: { weapon: mace, ability: "str", vs: "ac" },
+      attack: { weapon: warhammer, ability: "str", vs: "ac" },
       hit: [
         { type: "weaponDamage", times: 2, abilities: ["str"] },
         { type: "condition", condition: "marked" },
@@ -60,9 +60,9 @@ export const cleric: Character = {
       usage: "encounter",
       burst: { radius: 2, undeadOnly: true },
       halfOnMiss: true,
-      attack: { ability: "wis", vs: "will" },
+      attack: { implement: true, ability: "wis", vs: "will" },
       hit: [
-        { type: "abilityDamage", dice: "1d10", ability: "wis" },
+        { type: "abilityDamage", dice: "1d10", ability: "wis", damageType: "radiant" },
         { type: "push", squares: 3, plus: "cha" },
         { type: "condition", condition: "immobilized" },
       ],
@@ -73,7 +73,7 @@ export const cleric: Character = {
       action: "standard",
       usage: "daily",
       burst: { radius: 3 },
-      attack: { ability: "wis", vs: "will" },
+      attack: { implement: true, ability: "wis", vs: "will" },
       hit: [{ type: "condition", condition: "weakened" }],
       effect: [{ type: "beacon", radius: 3 }],
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroes } from "../src/data/heroes";
+import { heroes, testChoices } from "./testParty";
 import { heroOptions } from "../src/data/heroes/options";
 import { statBlocksWith } from "../src/data/statBlocks";
 import { buildHero } from "../src/rules/character/buildHero";
@@ -10,7 +10,7 @@ import type { Action, GameState, Offer } from "../src/rules/types";
 import { attacks, battle, end, go, patch, use } from "./testBattle";
 
 const { fighter } = heroOptions;
-const choices = { ...defaultChoices(fighter), heroicEffort: true, atWills: ["cleave", "tide-of-iron"] };
+const choices = { ...testChoices.fighter, heroicEffort: true, atWills: ["cleave", "tide-of-iron"] };
 const hero = buildHero(applyChoices(fighter, choices));
 const statBlocks = statBlocksWith({ ...heroes, fighter: hero });
 const swing = use("longsword", "g1"); // +8 or so against the raider's AC of 15
@@ -30,7 +30,7 @@ describe("Heroic Effort", () => {
 
   it("replaces the third at-will", () => {
     expect(problemsWith(fighter, choices)).toEqual([]);
-    expect(problemsWith(fighter, { ...defaultChoices(fighter), heroicEffort: true })).toEqual(["Too many at-will powers: the limit is 2"]);
+    expect(problemsWith(fighter, { ...testChoices.fighter, heroicEffort: true })).toEqual(["Too many at-will powers: the limit is 2"]);
     expect(readChoices(fighter, JSON.parse(JSON.stringify(choices)))).toEqual(choices);
     expect(hero.statBlock.features?.heroicEffort).toBe(true);
     expect(heroes.fighter.statBlock.features?.heroicEffort).toBeUndefined();
@@ -59,7 +59,7 @@ describe("Heroic Effort", () => {
   });
 
   it("isn't offered when you already know it can't help", () => {
-    const known = { ...start, knowledge: { "goblin-raider": { best: 20, powers: [], defenses: {} } } };
+    const known = { ...start, knowledge: { "goblin-raider": { best: 20, powers: [], defenses: {}, damageTypes: [] } } };
     for (const { rolls, offers } of tries(known, swing, false)) {
       expect(offers).toHaveLength(rolls[0].roll !== 1 && rolls[0].total >= 11 && rolls[0].total < 15 ? 1 : 0);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
 import { chooseAction } from "../src/rules/ai";
 import { applyAction } from "../src/rules/combat/engine";
 import { getCreature } from "../src/rules/creatures";
@@ -52,7 +52,7 @@ describe("action points", () => {
   it("are shared by the party", () => {
     const pair = patch(battle({ fighter: [3, 3], rogue: [4, 4], g1: [4, 3] }), "g1", { hp: 500 });
     const spent = act(act(pair, use("longsword", "g1")).state, spend()).state;
-    const rogue = act(end(spent), use("short-sword", "g1", "rogue")).state;
+    const rogue = act(end(spent), use("dagger", "g1", "rogue")).state;
     expect(allowed(statBlocks, rogue, spend("rogue"))).toBe(false);
   });
 

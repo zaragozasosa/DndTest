@@ -1,9 +1,21 @@
-import type { Character } from "../../rules/character/types";
+import type { Character, HeroPower } from "../../rules/character/types";
 import { rogue as rogueClass } from "../classes";
 import { backstabber } from "../feats";
-import { handCrossbow, leatherArmor, shortSword } from "../gear";
+import { dagger, handCrossbow, leatherArmor } from "../gear";
 import { halfling } from "../races";
 import { secondWind } from "./secondWind";
+
+/** Needs a crossbow or a light thrown weapon, so a dagger works too. */
+const blindingBarrage: HeroPower = {
+  id: "blinding-barrage",
+  name: "Blinding Barrage (bow)",
+  action: "standard",
+  usage: "daily",
+  blast: 3,
+  halfOnMiss: true,
+  attack: { weapon: handCrossbow, ability: "dex", vs: "ac" },
+  hit: [{ type: "weaponDamage", times: 2, abilities: ["dex"] }, { type: "condition", condition: "blinded" }],
+};
 
 export const rogue: Character = {
   id: "rogue",
@@ -12,19 +24,20 @@ export const rogue: Character = {
   race: halfling,
   class: rogueClass,
   // Includes the halfling's +2 Dexterity and +2 Charisma.
-  abilities: { str: 10, con: 13, dex: 18, int: 8, wis: 11, cha: 18 },
+  abilities: { str: 10, con: 14, dex: 18, int: 8, wis: 12, cha: 16 },
   racialBonus: "cha",
   trainedSkills: ["acrobatics", "athletics", "dungeoneering", "perception"],
+  build: "artful-dodger",
   armor: leatherArmor,
   feats: [backstabber],
   powers: [
     {
-      id: "short-sword",
+      id: "dagger",
       name: "Melee basic attack",
       action: "standard",
       basic: true,
       // By the book, melee basic attacks use Strength.
-      attack: { weapon: shortSword, ability: "dex", vs: "ac" },
+      attack: { weapon: dagger, ability: "dex", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["dex"] }],
     },
     {
@@ -39,7 +52,7 @@ export const rogue: Character = {
       id: "sly-flourish",
       name: "Sly Flourish",
       action: "standard",
-      attack: { weapon: shortSword, ability: "dex", vs: "ac" },
+      attack: { weapon: dagger, ability: "dex", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["dex", "cha"] }],
     },
     {
@@ -54,7 +67,7 @@ export const rogue: Character = {
       name: "Deft Strike",
       action: "standard",
       moveFirst: 2,
-      attack: { weapon: shortSword, ability: "dex", vs: "ac" },
+      attack: { weapon: dagger, ability: "dex", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["dex"] }],
     },
     {
@@ -70,19 +83,18 @@ export const rogue: Character = {
       name: "Dazing Strike",
       action: "standard",
       usage: "encounter",
-      attack: { weapon: shortSword, ability: "dex", vs: "ac" },
+      attack: { weapon: dagger, ability: "dex", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["dex"] }, { type: "condition", condition: "dazed" }],
     },
     {
-      id: "blinding-barrage",
+      ...blindingBarrage,
+      id: "blinding-barrage-dagger",
       name: "Blinding Barrage",
-      action: "standard",
-      usage: "daily",
-      blast: 3,
-      halfOnMiss: true,
-      attack: { weapon: handCrossbow, ability: "dex", vs: "ac" },
-      hit: [{ type: "weaponDamage", times: 2, abilities: ["dex"] }, { type: "condition", condition: "blinded" }],
+      sharesUse: blindingBarrage.id,
+      needsThrown: true,
+      attack: { weapon: dagger, ability: "dex", vs: "ac" },
     },
+    blindingBarrage,
     secondWind,
   ],
 };

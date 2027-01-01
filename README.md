@@ -54,7 +54,8 @@ one. `attackBonus`, `damageBonus` and `defenseOf` list what applies in combat, a
 The two are stacked separately, so a typed bonus that is always on would still add to one of the same type that only
 applies sometimes. Nothing in the game does that yet.
 
-The party screen before each battle changes a hero's ability scores (22-point buy), main weapon, at-will
+The game opens on the Tutorial screen, which lists the four fights in `src/data/battles/index.ts`. `?battle=crypt` in the
+address goes straight to one. The party screen before each battle changes a hero's ability scores (22-point buy), main weapon, at-will
 powers and feats.
 What each hero can pick is in `src/data/heroes/options.ts`, and the rules for it are in
 `src/rules/character/choices.ts`. The hero files are the defaults. Heroes who finish a battle, won or lost,
@@ -73,6 +74,8 @@ remembers the choices in `localStorage`, but not battles.
 - Natural 1 misses, natural 20 hits, and criticals deal maximum damage
 - HP, bloodied, defeat, and winning or losing the battle
 - Opportunity attacks: leaving a square next to an enemy, or shooting beside one, gives it a free melee attack
+- Cover, by the book: from the attacker's best corner, 1 or 2 blocked corners of the target give -2 to hit, and 3 or 4
+  give -5. Walls block, and so do other enemies against ranged attacks. Areas measure it from their center
 - Shifting: 1 square without provoking, but not into difficult terrain
 - At-will, encounter and daily powers, and Second Wind once per battle
 - The party shares one daily power and one action point per battle, whoever uses them. This is our own rule: by the
@@ -80,39 +83,64 @@ remembers the choices in `localStorage`, but not battles.
 - An action point gives one extra standard action, and can be spent at any time in your turn
 - Heroes hold one weapon at a time, and switching takes a minor action. With a ranged weapon out they can't make
   opportunity attacks or help flank. By the book, a swap costs more, and they could still punch
-- Monster knowledge: when a battle starts, every hero rolls Arcana, Dungeoneering, Nature or Religion for each kind of
-  monster, and the best roll counts. 15 tells you what it is, and 20 its powers and (our own rule) defenses. You also
+- Monster knowledge: when a battle starts, every hero rolls once for each kind of monster, and the best
+  roll counts. A monster can allow several skills, and each hero uses their best one. 15 tells you what it is, 20 its powers and (our own rule) defenses, and 25 its weaknesses and resistances. A natural 20 tells you everything (our own rule). You also
   learn powers when they are used, and your hits and misses narrow its defenses down ("12 to 14"). Click a monster in the turn order to see it all.
-  Monsters' HP is never shown, only whether they are bloodied. The code is in `src/rules/knowledge.ts`
-- Heroic Effort, which a human can take on the party screen instead of a third at-will: +4 to an attack that missed, once
-  per battle. Like Second Chance, the game stops to ask you
+  Without the 20, a power you have seen only shows its range, damage type and effects. Attack bonuses and
+  HP are never shown, only whether they are bloodied. The code is in `src/rules/knowledge.ts`
+- Damage types, weaknesses and resistances: `vulnerable` adds to every damage of that type, zones included, and `resist`
+  takes off. Weapons deal untyped damage. A check of 25 shows them, and so does seeing one at work. Radiant damage also
+  leaves no bones behind (our own rule)
+- Hazards are zones that belong to nobody, like the braziers in the Goblin hideout. Each battle lists its own
+- Hide (`src/rules/combat/hiding.ts`): a free action for the rogue, right after a move, that gives up the squares left. It needs superior cover or to be out of
+  sight, and has -5 after moving more than 2 squares. With Cunning Sneak, any wall or thicket in the way is enough after ending 3 squares away, with no -5.
+  While choosing a move, a crossed-out eye marks the squares that could hide them from at least half of the enemies within 5 squares.
+  A hidden hero has a dashed outline, and the enemies that can't see them have a crossed-out eye.
+  They hide from each enemy separately, with one Stealth roll against 12, or 14 for
+  sharp-eyed monsters (`perception`, our own numbers). Enemies still know which square the hero is in, and don't search for them (our own simplification)
+- Goblin Tactics: a goblin shifts 1 square when a melee attack misses it, to get away or to flank, once per round
+- The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the defenses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
+  defenses until it's destroyed (crystals are spawned with `object: true`). His eruptions go off at the start of his next turn, and once
+  bloodied he turns into another stat block (`transforms`, in `src/rules/combat/transform.ts`)
+- The crypt: skeletons leave bones, which the necromancer raises with a minor action unless someone stands on them. The
+  guards mark whoever they hit, and get +2 AC next to each other (Shield Wall)
+- Heroic Effort, the fighter's default human bonus: +4 to an attack that missed, once per battle. Like Second Chance, the game
+  stops to ask you. A third at-will can be chosen instead on the party screen
 - Melee basic attacks for every hero, and ranged ones for the fighter (handaxe) and rogue (hand crossbow)
 - Area attacks (blasts), and powers that do something on a miss
 - Minions, which go down on any hit
-- Four battles: an ambush by cultists, a goblin boss who gives nearby goblins +2 to hit, a crypt of undead,
-  and an open kobold lair with lots of minions
-- Character sheet (view only): click a hero in the turn order, or press C
-- The fighter: Combat Challenge (marking), Combat Superiority, Cleave, Tide of Iron, Footwork Lure, Steel Serpent Strike
+- Four battles: an ambush by cultists, a goblin boss who gives nearby goblins +2 to hit, a crypt where a necromancer raises skeletons,
+  and the prophet's ritual. An older one, the kobold lair, is still in `src/data/battles`, but not in the game
+- Character sheet (view only): right-click a token on the map, click a name in the turn order, or press C
+- The fighter: Combat Challenge (marking), Combat Superiority, Cleave, Tide of Iron, Steel Serpent Strike
 - Combat advantage (+2 to hit) from flanking, dazed targets and First Strike, for both sides
-- The rogue, a halfling: Sneak Attack, First Strike, Artful Dodger, Sly Flourish, Deft Strike, Dazing Strike
+- The rogue, a halfling: Sneak Attack, First Strike, Artful Dodger or Cunning Sneak, and Weapon Talent or Sharpshooter Talent (both chosen on the party screen), Sly Flourish, Deft Strike, Dazing Strike
 - Second Chance: when a monster hits the halfling, the game asks whether to make it roll again. The rules can't stop
   halfway through an action, so `BattleStore` asks first and then runs the same action again with the answer
-- Feats: Shield Push and Action Surge for the fighter, Backstabber for the rogue,
-  Toughness for the cleric. Weapon Focus, Heavy Blade Expertise and Light Blade Expertise are ready to use too
-- At-wills to choose instead of the default ones: Reaping Strike, Sure Strike, Piercing Strike, Riposte Strike, Lance of Faith,
+- Feats: Toughness and Weapon Focus for the fighter, Backstabber for the rogue,
+  Battle Healer for the cleric, Unarmored Agility for the wizard. Shield Push, Action Surge, Heavy Blade Expertise and Light Blade Expertise are ready to use too
+- At-wills to choose instead of the default ones: Footwork Lure, Reaping Strike, Sure Strike, Piercing Strike, Riposte Strike, Lance of Faith,
   Sacred Flame
+- Encounter powers to choose instead of the default ones: Hack and Hew (invigorating), King's Castle, Cause Fear
 - Temporary HP
 - Map zoom: mouse wheel or buttons. Drag or use the arrow keys to move around. When zoomed in, the view follows
   the action if it is off screen
-- The wizard, an eladrin who joins for the kobold lair: Freezing Burst, Arc Lightning, Grasping Shadows,
+- The wizard, an eladrin who joins for the last fight: Freezing Burst, Arc Lightning, Grasping Shadows,
   Fountain of Flame, Fey Step (teleport). Scorching Burst and Thunderwave can be chosen instead
 - Areas at a distance, which can hit allies, and zones that hurt whoever enters them
 - Slides, where the player picks the square after the attack
-- The cleric, a shield dwarf who joins for the crypt: Healing Word, Healer's Lore, Righteous Brand, Priest's Shield,
-  Healing Strike, Turn Undead, Beacon of Hope
+- The cleric, a dwarf who joins for the crypt with a warhammer. The greatspear (reach 2) needs the Weapon Proficiency feat. Pick Battle
+  Cleric's Lore or Healer's Lore, and Healing Strike or Cause Fear, on the party screen. Healing Word, Righteous Brand, Priest's Shield,
+  Turn Undead, Beacon of Hope
 
-Simplified for now: heroes are defeated at 0 HP (no death saves, and healing can't bring them back), and there is no
-cover or long range. Sneak Attack is used on the first hit that allows it.
+A hero at 0 HP is dying, and makes a death save at the end of each of their turns: below 10 fails, and the third failure in a battle
+kills. A 20, or any healing, wakes them up, still prone. Standing up takes a move action. The battle is lost once no hero is standing.
+
+Moves can be undone if nothing reacted to them and the hero hasn't done anything else since. On touch screens, the first tap
+on a square shows the path and the second one moves.
+
+Simplified for now: HP never goes below 0, monsters leave dying heroes alone, nobody crawls or drops prone on purpose, and there is no Heal check to
+stabilize them. There is no long range. Sneak Attack is used on the first hit that allows it.
 Opportunity attacks and Combat Challenge are always taken automatically, using the attack marked `basic: true` in the stat block. Cleave
 picks the weakest other enemy, and Tide of Iron pushes as straight as it can and
 always follows. Healing Strike heals whoever is worst hurt, Righteous Brand

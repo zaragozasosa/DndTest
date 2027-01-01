@@ -38,9 +38,11 @@ function questionFor({ state, statBlocks }: BattleStore, offer: Offer): Question
   const powerName = getStatBlock(statBlocks, attacker.statBlockId).powers.find((p) => p.id === offer.powerId)!.name;
   const defense = DEFENSE_NAMES[offer.vs];
   if (offer.type === "secondChance") {
+    const { nimbleDodge } = getStatBlock(statBlocks, target.statBlockId).features ?? {};
+    const dodge = nimbleDodge ? ` with -${nimbleDodge} (Nimble Dodge)` : "";
     return {
       text: `${attacker.name} ${offer.critical ? "lands a critical hit on" : "hits"} ${target.name} with ${powerName}: ${offer.total} vs ${defense} ${offer.defense}.`,
-      detail: "Second Chance makes it roll again, once per battle. The new roll counts, even if it's worse for you.",
+      detail: `Second Chance makes it roll again${dodge}, once per battle. The new roll counts, even if it's worse for you.`,
       use: "Use Second Chance",
       skip: "Take the hit",
     };

@@ -1,5 +1,5 @@
 // Helpers for tests that use the game's real creatures.
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
 import { activeCreature, getCreature } from "../src/rules/creatures";
 import { applyAction } from "../src/rules/combat/engine";
 import { startBattle } from "../src/rules/combat/turns";
@@ -7,8 +7,8 @@ import { parseMap } from "../src/rules/grid";
 import type { Action, ActionResult, Creature, GameEvent, GameState, Pos } from "../src/rules/types";
 
 const BLOCKS: Record<string, string> = {
-  fighter: "fighter", rogue: "rogue", cleric: "cleric", wizard: "wizard", g1: "goblin-raider", g2: "goblin-raider", s: "goblin-slinger",
-  bones: "crumbling-skeleton", guard: "skeleton-guard",
+  fighter: "fighter", rogue: "rogue", cleric: "cleric", wizard: "wizard", g1: "goblin-raider", g2: "goblin-raider", s: "goblin-slinger", runt: "goblin-runt",
+  bones: "crumbling-skeleton", guard: "skeleton-guard", guard2: "skeleton-guard", necromancer: "cult-necromancer", brute: "cult-brute", prophet: "cult-prophet", crystal: "cult-crystal",
 };
 const OPEN = Array.from({ length: 7 }, () => ".........");
 

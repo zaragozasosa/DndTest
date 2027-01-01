@@ -1,20 +1,55 @@
 // Rules text for people to read.
 import { BEACON_HEALING } from "../rules/combat/effects";
-import { getStatBlock, isAlive, isBloodied } from "../rules/creatures";
-import type { ConditionType, Creature, Defense, Effect, Power, Range, StatBlocks, Team, Usage } from "../rules/types";
+import { DEADLY_FAILURES, activeCreature, getCreature, getStatBlock, isAlive, isBloodied, isDying } from "../rules/creatures";
+import type { ActiveCondition, ConditionType, Creature, DamageType, Defense, Effect, GameState, Power, Range, StatBlocks, Team, Usage } from "../rules/types";
+import type { Weapon } from "../rules/character/types";
 
 export const DEFENSE_NAMES: Record<Defense, string> = { ac: "AC", fortitude: "Fortitude", reflex: "Reflex", will: "Will" };
 export const WINNER_TEXT: Record<Team, string> = { heroes: "The heroes win", monsters: "The monsters win" };
 export const CONDITION_NAMES: Record<ConditionType, string> = {
   marked: "marked", slowed: "slowed", immobilized: "immobilized", cantShift: "can't shift", dazed: "dazed",
-  blinded: "blinded", weakened: "weakened", guarded: "+2 defenses", shielded: "+1 AC", branded: "branded",
-  beacon: "+5 healing", exposed: "exposed", riposte: "riposte ready",
+  prone: "prone", blinded: "blinded", weakened: "weakened", guarded: "+2 defenses", shielded: "+1 AC", branded: "branded",
+  beacon: "+5 healing", exposed: "exposed", emboldened: "+2 to hit", riposte: "riposte ready",
 };
+/** What each condition does. `by` caused it, and `ally` is who it helps. */
+const CONDITION_RULES: Record<ConditionType, (by: string, ally: string) => string> = {
+  marked: (by) => `-2 to attack rolls that don't target ${by}.`,
+  slowed: () => "Speed 2 at most.",
+  immobilized: () => "Can't move.",
+  cantShift: () => "Can move, but not shift.",
+  dazed: () => "One action per turn. No opportunity or immediate attacks, no flanking, and grants combat advantage.",
+  blinded: () => "-5 to melee and ranged attack rolls. No opportunity attacks, no flanking, and grants combat advantage.",
+  prone: () => "-2 to attack rolls, and can't move before standing up (a move action). Grants combat advantage to melee attacks, but ranged attacks from farther away get -2.",
+  weakened: () => "Deals half damage.",
+  guarded: () => "+2 to all defenses.",
+  shielded: () => "+1 to AC.",
+  branded: (_, ally) => `${ally} gets +3 to hit it in melee.`,
+  exposed: (_, ally) => `${ally} gets +2 to hit it with their next attack.`,
+  emboldened: () => "+2 to attack rolls.",
+  beacon: () => `Healing powers give ${BEACON_HEALING} more HP.`,
+  riposte: (by) => `If it attacks ${by}, ${by} strikes first.`,
+};
+
+/** Name, who caused it, what it does and how long it lasts. */
+export function describeCondition(state: GameState, { type, sourceId, allyId, until }: ActiveCondition): { name: string; text: string } {
+  const nameOf = (id: string) => getCreature(state, id).name;
+  const by = nameOf(sourceId);
+  const now = until && until.skip === 0 && until.when === "end" && activeCreature(state).id === until.creatureId;
+  const lasts = until ? ` Until the ${until.when} of ${nameOf(until.creatureId)}'s ${now ? "current" : "next"} turn.` : "";
+  const name = CONDITION_NAMES[type];
+  return {
+    name: `${name[0].toUpperCase()}${name.slice(1)} (${by})`,
+    text: CONDITION_RULES[type](by, allyId ? nameOf(allyId) : "An ally") + lasts,
+  };
+}
+
 /** Exact HP for heroes. For monsters, only what you could see. */
 export function describeHp(statBlocks: StatBlocks, creature: Creature): string {
-  if (!isAlive(creature)) return "Defeated";
+  if (isDying(creature)) return `Dying (${creature.deathFailures} of ${DEADLY_FAILURES} saves failed)`;
+  if (!isAlive(creature)) return creature.object ? "Destroyed" : creature.team === "heroes" ? "Dead" : "Defeated";
   const { maxHp } = getStatBlock(statBlocks, creature.statBlockId);
   const bloodied = isBloodied(statBlocks, creature);
+  if (creature.object) return bloodied ? "Cracked" : creature.hp < maxHp ? "Damaged" : "Intact";
   if (creature.team === "monsters") return bloodied ? "Bloodied" : creature.hp < maxHp ? "Hurt" : "Unhurt";
   return `${bloodied ? "Bloodied " : ""}${creature.hp}/${maxHp}${creature.tempHp ? ` +${creature.tempHp}` : ""}`;
 }
@@ -27,17 +62,29 @@ export function describeRange({ min, max }: Range): string {
 
 export const signed = (value: number): string => (value < 0 ? `${value}` : `+${value}`);
 
-function describeEffect(effect: Effect): string {
+/** "necrotic damage", or just "damage". */
+export const damageName = (type?: DamageType): string => (type ? `${type} damage` : "damage");
+
+/** What its brutal and high crit properties do. Empty if it has neither. */
+export const weaponExtras = ({ dice, brutal, highCrit }: Weapon): string =>
+  [...(brutal ? [`rerolls damage dice of ${brutal} or less`] : []), ...(highCrit ? [`+${dice} on a critical hit`] : [])].join(", ");
+
+function describeEffect(effect: Effect, detail: PowerDetail = "full"): string {
   switch (effect.type) {
-    case "damage":
-      if (!effect.dice) return `${effect.bonus} damage`;
-      return `${effect.dice}${effect.bonus ? signed(effect.bonus) : ""} damage`;
+    case "damage": {
+      const name = damageName(effect.damageType);
+      if (detail === "seen") return name;
+      if (!effect.dice) return `${effect.bonus} ${name}`;
+      return `${effect.dice}${effect.bonus ? signed(effect.bonus) : ""} ${name}`;
+    }
     case "damageAnother":
       return `${effect.amount} damage to another enemy next to you`;
     case "pushAndFollow":
       return "push 1 and follow";
     case "push":
       return `push ${effect.squares}`;
+    case "pull":
+      return `pull ${effect.squares}`;
     case "heal":
       return `recover a quarter of their HP plus ${effect.dice}`;
     case "healAlly":
@@ -58,8 +105,14 @@ function describeEffect(effect: Effect): string {
       return "+1 AC for you and an ally next to you";
     case "lure":
       return "shift 1 and slide the target into the square you left";
+    case "flee": {
+      const extra = effect.plus === 0 ? "" : effect.plus > 0 ? ` plus ${effect.plus}` : ` minus ${-effect.plus}`;
+      return `the target runs as far from you as it can, up to its speed${extra}, and provokes opportunity attacks`;
+    }
     case "condition":
-      return CONDITION_NAMES[effect.condition];
+      return effect.condition === "prone" ? "knock prone" : CONDITION_NAMES[effect.condition];
+    case "raise":
+      return "it stands back up";
     case "secondWind":
       return "recover a quarter of your HP, +2 to all defenses until your next turn";
   }
@@ -67,41 +120,55 @@ function describeEffect(effect: Effect): string {
 
 const USAGE_NAMES: Record<Usage, string> = { encounter: "Encounter", daily: "Daily" };
 
-/** The full rules text, shown as a tooltip and while the power is selected. */
-export function describePower(power: Power): string {
-  const { maxTargets, zone, target, attack, hit, usage, uses, effect, moveFirst, halfOnMiss, missDamage, riposte, reliable } = power;
+/**
+ * How much of a power to tell. Players never learn a monster's attack bonus. "known" leaves only
+ * that out, and "seen" is for monsters they haven't identified: no attack, and no damage numbers.
+ */
+export type PowerDetail = "full" | "known" | "seen";
+
+/** The rules text, shown on sheets, as a tooltip and while the power is selected. */
+export function describePower(power: Power, detail: PowerDetail = "full"): string {
+  const { maxTargets, zone, target, attack, hit, usage, uses, effect, moveFirst, halfOnMiss, missDamage, riposte, reliable, secondAttack, invigorating, swap } = power;
   const parts = [usage ? USAGE_NAMES[usage] : "At-will"];
   // Their names don't say which weapon they use.
   if ((power.basic || power.rangedBasic) && power.weapon) parts.push(`with your ${power.weapon.toLowerCase()}`);
   if (uses) parts.push(`${uses} times per battle`);
   if (target.type === "ally") parts.push(`you or an ally within ${target.range} squares`);
+  if (target.type === "fallen") parts.push(`the bones of a fallen skeleton within ${target.range} squares, unless someone stands on them`);
   if (target.type === "burst") {
-    parts.push(`every ${target.undeadOnly ? "undead " : ""}enemy within ${target.radius} squares`);
+    parts.push(`every ${target.undeadOnly ? "undead " : ""}enemy ${target.radius === 1 ? "next to you" : `within ${target.radius} squares`}`);
   }
   if (target.type === "melee") parts.push(`melee ${target.reach}`);
   if (target.type === "ranged") parts.push(`ranged ${target.range}`);
-  if (maxTargets) parts.push("one or two targets");
+  if (maxTargets) parts.push(secondAttack ? "one attack on each of two targets" : "one or two targets");
   const caught = (everyone?: true) => (everyone ? "everyone, allies included," : "every enemy");
   if (target.type === "blast") parts.push(`${caught(target.everyone)} in a ${target.size}×${target.size} area next to you`);
   if (target.type === "area") {
     const size = 2 * target.radius + 1;
-    parts.push(`${caught(target.everyone)} in a ${size}×${size} area up to ${target.range} squares away`);
+    if (zone?.lasts === "eruption") parts.push(`a ${size}×${size} area up to ${target.range} squares away`);
+    else parts.push(`${caught(target.everyone)} in a ${size}×${size} area up to ${target.range} squares away`);
   }
   if (target.type === "teleport") parts.push(`teleport up to ${target.range} squares to a place you can see`);
   if (moveFirst) parts.push(`move ${moveFirst} first`);
-  if (attack) parts.push(`+${attack.bonus} vs ${DEFENSE_NAMES[attack.vs]}`);
-  parts.push(...hit.map(describeEffect));
-  if (riposte) parts[parts.length - 1] += ` (+${riposte.attack.bonus} vs AC, ${riposte.hit.map(describeEffect).join(", ")})`;
-  if (effect) parts.push(...effect.map((item) => `hit or miss, ${describeEffect(item)}`));
+  if (attack && detail !== "seen") parts.push(`${detail === "full" ? `+${attack.bonus} ` : ""}vs ${DEFENSE_NAMES[attack.vs]}`);
+  parts.push(...hit.map((item) => describeEffect(item, detail)));
+  if (riposte) parts[parts.length - 1] += ` (+${riposte.attack.bonus} vs AC, ${riposte.hit.map((item) => describeEffect(item)).join(", ")})`;
+  if (effect) parts.push(...effect.map((item) => `hit or miss, ${describeEffect(item, detail)}`));
+  if (invigorating) parts.push(`${invigorating} temporary HP for you if you hit (invigorating)`);
+  if (swap) parts.push("hit or miss, you can switch places with an ally next to you");
+  if (power.safe) parts.push("doesn't provoke opportunity attacks");
   if (halfOnMiss) parts.push("half damage on a miss");
-  if (zone) {
+  if (zone?.lasts === "eruption") {
+    const cost = `${detail === "seen" ? "" : `${zone.damage} `}${damageName(zone.damageType)}`;
+    parts.push(`nothing happens until the start of your next turn, and then it erupts: ${cost} for ${zone.enemiesOnly ? "every enemy" : "anyone"} still inside`);
+  } else if (zone) {
     const time = zone.lasts === "battle" ? "for the rest of the battle" : "until the end of your next turn";
     const who = zone.enemiesOnly ? "enemies" : "anyone";
     const when = `${zone.enemiesOnly ? "enter" : "entering"} it${zone.endTurn ? " or end their turn there" : ""}`;
-    const cost = `${zone.damage} damage${zone.slows ? " and slowed" : ""}`;
+    const cost = `${detail === "seen" ? "" : `${zone.damage} `}${damageName(zone.damageType)}${zone.slows ? " and slowed" : ""}`;
     parts.push(`the area stays ${time} (${cost} for ${who}${zone.enemiesOnly ? " that" : ""} ${when})`);
   }
-  if (missDamage) parts.push(`${missDamage} damage on a miss`);
+  if (missDamage) parts.push(`${detail === "seen" ? "" : `${missDamage} `}damage on a miss`);
   if (reliable) parts.push("not used up on a miss");
   return `${parts.join(", ")}.`;
 }

@@ -1,13 +1,14 @@
 import {
-  HEROIC_EFFORT, HEROIC_EFFORT_BONUS, SECOND_CHANCE, basicAttack, canUseHeroicEffort, canUseSecondChance, defenseOf, getCreature, getStatBlock, getWinner, isAlive,
+  HEROIC_EFFORT, HEROIC_EFFORT_BONUS, SECOND_CHANCE, basicAttack, canUseHeroicEffort, canUseSecondChance, getCreature, getStatBlock, getWinner, isAlive, useIdOf,
 } from "../creatures";
 import { rollDice, rollDie } from "../dice";
 import { knownDefense } from "../knowledge";
 import { totalBonus } from "../bonuses";
 import type { AttackKind, AttackOutcome, AttackPower, Bonus, Decide, GameState, Pos, StatBlocks } from "../types";
 import { addCondition, applyEffects, removeCondition } from "./effects";
+import { goblinTactics } from "./goblinTactics";
 import { challengerOf, opportunityAttackers, riposteAgainst, targetsFrom } from "./legal";
-import { attackBonus, damageBonus, sneakAttackDice } from "./modifiers";
+import { attackBonus, damageBonus, sneakAttackDice, targetDefense } from "./modifiers";
 import { changePool, updateCreature, type Step } from "./step";
 
 /** Everyone who can takes their opportunity attack. Always taken, since nothing else competes for it yet. */
@@ -20,11 +21,11 @@ export function provoke(statBlocks: StatBlocks, step: Step, targetId: string, de
   return step;
 }
 
-/** Combat Challenge: a marked creature that shifts, or attacks `targetId` instead of its marker, gets hit first. */
-export function challenge(statBlocks: StatBlocks, step: Step, creatureId: string, targetId?: string, decide?: Decide): Step {
+/** Combat Challenge: a marked creature that shifts, or makes an attack that leaves out its marker, gets hit first. */
+export function challenge(statBlocks: StatBlocks, step: Step, creatureId: string, targetIds: string[] = [], decide?: Decide): Step {
   const creature = getCreature(step.state, creatureId);
   const challenger = challengerOf(statBlocks, step.state, creature, creature.pos);
-  if (!challenger || challenger.id === targetId) return step;
+  if (!challenger || targetIds.includes(challenger.id)) return step;
   const used = { ...step, state: updateCreature(step.state, challenger.id, { immediateUsed: true }) };
   return performAttack(statBlocks, used, challenger.id, basicAttack(statBlocks, challenger)!, creatureId, "challenge", { decide });
 }
@@ -40,12 +41,13 @@ function riposte(statBlocks: StatBlocks, step: Step, creatureId: string, targetI
 /** Make one attack, after anything that interrupts it. Does nothing if either side is already down. */
 export function performAttack(
   statBlocks: StatBlocks, before: Step, attackerId: string, power: AttackPower, targetId: string, kind: AttackKind,
-  { decide, ...options }: { to?: Pos; rolledDamage?: number; decide?: Decide } = {},
+  { decide, origin, together = [targetId], ...options }:
+    { to?: Pos; rolledDamage?: number; decide?: Decide; origin?: Pos; together?: string[] } = {},
 ): Step {
   const bothStanding = (state: GameState) =>
     isAlive(getCreature(state, attackerId)) && isAlive(getCreature(state, targetId));
   if (!bothStanding(before.state)) return before;
-  let step = challenge(statBlocks, before, attackerId, targetId, decide);
+  let step = challenge(statBlocks, before, attackerId, together, decide);
   if (!bothStanding(step.state)) return step;
   step = riposte(statBlocks, step, attackerId, targetId, decide);
   if (!bothStanding(step.state)) return step;
@@ -58,11 +60,12 @@ export function performAttack(
     return { ...step, events: [...step.events, { type: "attackLost", creatureId: attackerId, targetId }] };
   }
   const { vs } = power.attack;
-  const { bonus, advantage, bonuses } = attackBonus(statBlocks, step.state, attacker, power, target, kind);
-  const defense = defenseOf(statBlocks, target, vs, kind);
-  const resolve = (roll: number, extra: Bonus[] = []) => {
+  const { bonus, advantage, bonuses } = attackBonus(statBlocks, step.state, attacker, power, target, kind, origin, together);
+  const defense = targetDefense(statBlocks, step.state, target, vs, kind);
+  const resolve = (roll: number, extra: Bonus[] = [], canCrit = true) => {
     const total = roll + bonus + totalBonus(extra);
-    const outcome = attackOutcome(roll, total, defense);
+    const normal = attackOutcome(roll, total, defense);
+    const outcome = normal === "critical" && !canCrit ? "hit" : normal;
     step = {
       ...step,
       events: [...step.events, {
@@ -72,10 +75,10 @@ export function performAttack(
     };
     return { roll, total, outcome };
   };
-  const rollAttack = () => {
+  const rollAttack = (extra?: Bonus[], canCrit?: boolean) => {
     const { result, rng } = rollDie(step.state.rng, 20);
     step = { ...step, state: { ...step.state, rng } };
-    return resolve(result);
+    return resolve(result, extra, canCrit);
   };
   let { roll, total, outcome } = rollAttack();
   const offer = { type: "secondChance" as const, creatureId: targetId, attackerId, powerId: power.id, total, vs, defense, critical: outcome === "critical" };
@@ -84,7 +87,8 @@ export function performAttack(
       state: updateCreature(step.state, targetId, { usedPowers: [...target.usedPowers, SECOND_CHANCE], immediateUsed: true }),
       events: [...step.events, { type: "secondChance", creatureId: targetId, attackerId }],
     };
-    ({ roll, total, outcome } = rollAttack());
+    const { nimbleDodge } = getStatBlock(statBlocks, target.statBlockId).features ?? {};
+    ({ roll, total, outcome } = nimbleDodge ? rollAttack([{ label: "Nimble Dodge", value: -nimbleDodge }], false) : rollAttack());
   }
   if (outcome === "miss" && canUseHeroicEffort(statBlocks, getCreature(step.state, attackerId))) {
     // Don't ask if it can't help: a 1 always misses, and the party may already know the defense is too high.
@@ -123,7 +127,7 @@ export function performAttack(
       step = applyEffects(statBlocks, step, damage, { userId: attackerId, targetId, critical: false });
     }
     if (power.reliable) {
-      const usedPowers = getCreature(step.state, attackerId).usedPowers.filter((id) => id !== power.id);
+      const usedPowers = getCreature(step.state, attackerId).usedPowers.filter((id) => id !== useIdOf(power));
       const returned = power.usage === "daily" ? changePool(step.state, attacker.team, "dailies", 1) : step.state;
       step = { ...step, state: updateCreature(returned, attackerId, { usedPowers }) };
     }
@@ -133,27 +137,28 @@ export function performAttack(
     step = addCondition(step, targetId, "marked", attackerId, "end");
   }
   const winner = getWinner(step.state);
-  return winner ? { ...step, events: [...step.events, { type: "battleEnded", winner }] } : step;
+  if (winner) return { ...step, events: [...step.events, { type: "battleEnded", winner }] };
+  return outcome === "miss" && power.target.type === "melee" ? goblinTactics(statBlocks, step, targetId) : step;
 }
 
 /**
  * Attack everyone caught in a blast or burst: one attack roll each, but a single damage
- * roll. Marks are checked per target, which will need changing if a creature
- * that can be marked ever gets one.
+ * roll. It respects a mark as long as whoever made the mark is one of the targets.
  */
 export function performBlast(
-  statBlocks: StatBlocks, step: Step, attackerId: string, power: AttackPower, targetIds: string[], decide?: Decide,
+  statBlocks: StatBlocks, step: Step, attackerId: string, power: AttackPower, targetIds: string[],
+  { decide, origin }: { decide?: Decide; origin?: Pos },
 ): Step {
   const damage = power.hit.find((effect) => effect.type === "damage");
   let rolledDamage: number | undefined;
   if (damage?.dice) {
-    const { result, rng } = rollDice(step.state.rng, damage.dice);
+    const { result, rng } = rollDice(step.state.rng, damage.dice, damage.brutal);
     rolledDamage = result;
     step = { ...step, state: { ...step.state, rng } };
   }
   for (const targetId of targetIds) {
     if (getWinner(step.state)) break; // no need to roll against allies any more
-    step = performAttack(statBlocks, step, attackerId, power, targetId, "normal", { rolledDamage, decide });
+    step = performAttack(statBlocks, step, attackerId, power, targetId, "normal", { rolledDamage, decide, origin, together: targetIds });
   }
   return step;
 }

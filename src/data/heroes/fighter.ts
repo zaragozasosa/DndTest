@@ -1,6 +1,6 @@
 import type { Character } from "../../rules/character/types";
 import { fighter as fighterClass } from "../classes";
-import { actionSurge, shieldPush } from "../feats";
+import { toughness, weaponFocus } from "../feats";
 import { heavyShield, longsword, scaleArmor, thrownHandaxe } from "../gear";
 import { human } from "../races";
 import { secondWind } from "./secondWind";
@@ -14,11 +14,13 @@ export const fighter: Character = {
   // Includes the human's +2, in Strength.
   abilities: { str: 18, con: 14, dex: 13, int: 10, wis: 14, cha: 8 },
   racialBonus: "str",
+  // Instead of a third at-will power.
+  heroicEffort: true,
   trainedSkills: ["athletics", "endurance", "heal", "nature"],
   armor: scaleArmor,
   shield: heavyShield,
   // One for level 1, and one for being human.
-  feats: [shieldPush, actionSurge],
+  feats: [toughness, weaponFocus(longsword.group)],
   powers: [
     {
       id: "longsword",
@@ -51,14 +53,6 @@ export const fighter: Character = {
       action: "standard",
       attack: { weapon: longsword, ability: "str", vs: "ac" },
       hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }, { type: "pushAndFollow" }],
-    },
-    {
-      // The human bonus at-will.
-      id: "footwork-lure",
-      name: "Footwork Lure",
-      action: "standard",
-      attack: { weapon: longsword, ability: "str", vs: "ac" },
-      hit: [{ type: "weaponDamage", times: 1, abilities: ["str"] }, { type: "lure" }],
     },
     {
       id: "steel-serpent-strike",

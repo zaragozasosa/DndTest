@@ -7,7 +7,12 @@
     <link rel="icon" href="data:," />
   </head>
   <body class="choosing">
-    <section id="party" aria-label="Your party"></section>
+    <section id="tutorial" aria-labelledby="tutorial-title" hidden>
+      <h1 id="tutorial-title">Tutorial</h1>
+      <p>Four fights to learn the game. Each one adds something new, so it's best to play them in order.</p>
+      <ol id="tutorial-fights"></ol>
+    </section>
+    <section id="party" aria-label="Your party" hidden></section>
     <main id="map">
       <div id="decision" role="alertdialog" aria-labelledby="decision-text" hidden>
         <p id="decision-text"></p>
@@ -17,10 +22,12 @@
           <button id="decision-skip" type="button"></button>
         </div>
       </div>
+      <p id="terrain-label" hidden></p>
       <div id="map-controls">
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (or use the mouse wheel)">−</button>
         <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (or use the mouse wheel)">+</button>
         <button id="zoom-fit" type="button" title="Show the whole map">Fit</button>
+        <button id="map-help" type="button" aria-label="How to read the map" title="How to read the map">?</button>
       </div>
     </main>
     <aside>
@@ -37,11 +44,11 @@
         <p id="hint"></p>
         <button id="end-turn" class="primary" type="button">End turn</button>
       </section>
-      <button id="next-battle" class="primary" type="button" hidden>Next battle</button>
+      <button id="next-battle" class="primary" type="button" hidden>Next fight</button>
       <button id="new-battle" class="primary" type="button" hidden>Play again</button>
       <h2>Turn order</h2>
       <ol id="turn-order"></ol>
-      <label id="battle-choice">Battle <select id="battle-picker"></select></label>
+      <button id="open-tutorial" type="button">Back to tutorial</button>
     </aside>
     <section id="log-panel">
       <h2>Combat log</h2>
@@ -67,6 +74,13 @@
         <button id="monster-sheet-close" type="button">Close</button>
       </header>
       <div id="monster-sheet-content" tabindex="0"></div>
+    </dialog>
+    <dialog id="map-guide" aria-labelledby="map-guide-title">
+      <header>
+        <h2 id="map-guide-title">How to read the map</h2>
+        <button id="map-guide-close" type="button">Close</button>
+      </header>
+      <ul id="map-guide-list"></ul>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

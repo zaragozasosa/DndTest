@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { heroOptions } from "../src/data/heroes/options";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks, testChoices } from "./testParty";
 import { chooseAction } from "../src/rules/ai";
 import { buildHero } from "../src/rules/character/buildHero";
-import { applyChoices, defaultChoices } from "../src/rules/character/choices";
+import { applyChoices } from "../src/rules/character/choices";
 import { flankingPartner } from "../src/rules/combat/modifiers";
 import { activeCreature, getCreature, hasCondition } from "../src/rules/creatures";
 import { applyAction } from "../src/rules/combat/engine";
@@ -23,11 +23,11 @@ const flanked = () => everyoneActed(battle({ rogue: [5, 3], fighter: [3, 3], g1:
 
 describe("combat advantage", () => {
   it("comes from flanking: +2, with an ally directly across", () => {
-    expect(bonusOf(act(flanked(), use("short-sword", "g1", "rogue")))).toEqual([9, "flanking"]);
+    expect(bonusOf(act(flanked(), use("dagger", "g1", "rogue")))).toEqual([9, "flanking"]);
     const diagonal = everyoneActed(battle({ rogue: [5, 2], fighter: [3, 4], g1: [4, 3] }));
-    expect(bonusOf(act(diagonal, use("short-sword", "g1", "rogue")))).toEqual([9, "flanking"]);
+    expect(bonusOf(act(diagonal, use("dagger", "g1", "rogue")))).toEqual([9, "flanking"]);
     const notQuite = everyoneActed(battle({ rogue: [5, 3], fighter: [3, 4], g1: [4, 3] }));
-    expect(bonusOf(act(notQuite, use("short-sword", "g1", "rogue")))).toEqual([7, null]);
+    expect(bonusOf(act(notQuite, use("dagger", "g1", "rogue")))).toEqual([7, null]);
   });
 
   it("doesn't come from flanking for ranged attacks, or with a dazed or defeated ally", () => {
@@ -54,14 +54,14 @@ describe("combat advantage", () => {
 
 describe("Sneak Attack", () => {
   it("adds 2d8 (Backstabber) on a hit with combat advantage, and nothing without", () => {
-    const { amount, sneakAttack } = damageIn(until(flanked(), use("short-sword", "g1", "rogue"), firstHits));
+    const { amount, sneakAttack } = damageIn(until(flanked(), use("dagger", "g1", "rogue"), firstHits));
     expect(sneakAttack).toBeGreaterThanOrEqual(2);
     expect(sneakAttack).toBeLessThanOrEqual(16);
     expect(amount - sneakAttack).toBeGreaterThanOrEqual(5);
     expect(amount - sneakAttack).toBeLessThanOrEqual(10);
 
     const alone = everyoneActed(battle({ rogue: [5, 3], g1: [4, 3] }));
-    expect(damageIn(until(alone, use("short-sword", "g1", "rogue"), firstHits)).sneakAttack).toBe(0);
+    expect(damageIn(until(alone, use("dagger", "g1", "rogue"), firstHits)).sneakAttack).toBe(0);
   });
 
   it("is maximized on a critical", () => {
@@ -72,7 +72,7 @@ describe("Sneak Attack", () => {
 
   it("works once per round, and a miss doesn't use it up", () => {
     const tough = patch(flanked(), "g1", { hp: 99 });
-    const attack = use("short-sword", "g1", "rogue");
+    const attack = use("dagger", "g1", "rogue");
     const hit = until(tough, attack, firstHits).state;
     const again = patch(hit, "rogue", { actions: { standard: true, move: true, minor: true } });
     expect(damageIn(until(again, attack, firstHits)).sneakAttack).toBe(0);
@@ -93,7 +93,7 @@ describe("rogue features and powers", () => {
   });
 
   it("Piercing Strike goes against Reflex", () => {
-    const { statBlock } = buildHero(applyChoices(heroOptions.rogue, { ...defaultChoices(heroOptions.rogue), atWills: ["piercing-strike", "sly-flourish"] }));
+    const { statBlock } = buildHero(applyChoices(heroOptions.rogue, { ...testChoices.rogue, atWills: ["piercing-strike", "sly-flourish"] }));
     const result = applyAction({ ...statBlocks, rogue: statBlock }, flanked(), use("piercing-strike", "g1", "rogue"));
     expect(result.ok && attacks(result.events)[0]).toMatchObject({ vs: "reflex", defense: 14 });
   });
@@ -157,7 +157,7 @@ describe("dazed", () => {
 
     state = end(end(state)); // the rogue's next turn
     const near = patch(state, "rogue", { pos: { x: 2, y: 3 } });
-    expect(bonusOf(act(near, use("short-sword", "g1", "rogue")))).toEqual([9, "dazed"]);
+    expect(bonusOf(act(near, use("dagger", "g1", "rogue")))).toEqual([9, "dazed"]);
     expect(hasCondition(getCreature(end(state), "g1"), "dazed")).toBe(false);
   });
 

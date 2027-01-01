@@ -21,7 +21,7 @@ Benefits are summarized at level 1. They were checked on fan sites, not in the b
 
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
-| **Shield Push** | Shield | A hit with Combat Challenge also pushes the target 1 square | PHB | **In the game** |
+| **Shield Push** | Shield | A hit with Combat Challenge also pushes the target 1 square | PHB | **Available** |
 | **Distracting Shield** | Wis 15, shield | A hit with Combat Challenge gives the target -2 to attack rolls until your next turn | PHB | Ready, but our fighter has Wis 14 |
 | **Potent Challenge** | Con 15, two-handed weapon | Combat Challenge hits add your Con modifier to damage | PHB | Ready, but our fighter uses a shield |
 | **Devoted Challenge** | Dwarf | Combat Challenge attacks add your Wis modifier to hit and damage | MP | Ready, for a dwarf fighter |
@@ -44,7 +44,7 @@ Benefits are summarized at level 1. They were checked on fan sites, not in the b
 
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
-| **Action Surge** | | +3 to attack rolls with the action from an action point | PHB | **In the game** |
+| **Action Surge** | | +3 to attack rolls with the action from an action point | PHB | **Available** |
 | **Action Rush** | Rogue or ranger | Shift 2 squares when you spend an action point | MP2 | Ready |
 | **Rash Sneak Attack** | Rogue | Take +2 Sneak Attack damage, but grant combat advantage until the end of your next turn | MP | Ready |
 | **Human Perseverance** | | +1 to saving throws | PHB | Needs saving throws |
@@ -53,18 +53,18 @@ Our rogue is a halfling, so these are only for the fighter unless its race chang
 
 ## Halfling
 
-These two are from memory and weren't checked anywhere.
-
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
-| **Halfling Agility** | | The enemy takes -2 to the new roll when you use Second Chance | PHB | Ready |
+| **Nimble Dodge** | Martial class | The enemy takes -5 to the new roll when you use Second Chance, and it can't be a critical hit | MP2 | **Available**, for the rogue |
+| **Halfling Agility** | | The enemy takes -2 to the new roll when you use Second Chance | PHB | Ready, but Nimble Dodge is better |
 | **Lost in the Crowd** | | +2 AC while next to at least two enemies bigger than you | PHB | Needs creature sizes |
 
 ## Cleric
 
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
-| **Battle Healer** | | Healing Word also heals you for your Str modifier (4 for ours) | DP | **Available** |
+| **Weapon Proficiency** (greatspear) | | Lets you use a greatspear, which has reach | PHB | **Available**, for the cleric |
+| **Battle Healer** | | Healing Word also heals you for your Str modifier (4 for ours) | DP | **In the game**, for the cleric |
 | **Defensive Healing Word** | | The target gets your Cha modifier (1 for ours) to all defenses against the next attack | DP | Ready |
 | **Pacifist Healer** | | Healing gives 1d6 + Cha modifier more, but you are penalized for damaging bloodied enemies | DP | Ready, but it doesn't suit a melee cleric |
 | **Restful Healing** | | Healing powers used before a battle heal the maximum | PHB2 | Needs rests between battles |
@@ -73,7 +73,7 @@ These two are from memory and weren't checked anywhere.
 
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
-| **Dwarven Weapon Training** | | Proficiency with axes and hammers, and +2 damage with them | PHB | Ready: our cleric could trade the mace for a warhammer |
+| **Dwarven Weapon Training** | | Proficiency with axes and hammers, and +2 damage with them | PHB | **Available**, for the cleric: it allows the execution axe |
 | **Dwarf Battle Priest** | Cleric | Healing Word on an ally gives you temporary HP equal to your Con modifier | DP | Needs temporary HP |
 | **Resilience of Stone** | Martial class | Use Second Wind when you are damaged | MP2 | Needs reactions, and not for clerics |
 | **Dodge Giants** | | +1 AC and Reflex against Large enemies | PHB | Needs Large monsters |
@@ -83,15 +83,16 @@ These two are from memory and weren't checked anywhere.
 | Feat | Needs | Benefit | Book | Status |
 |---|---|---|---|---|
 | **Nimble Blade** | Dex 15 | +1 to attack rolls with a light blade and combat advantage | PHB | **Available** |
-| **Weapon Focus** | | +1 damage with one group of weapons | PHB | **Available** |
+| **Weapon Focus** | | +1 damage with one group of weapons | PHB | **In the game**, for the fighter |
 | **Heavy Blade Expertise** | | +1 to attack rolls with heavy blades, and +2 to all defenses against opportunity attacks | HotFL | **Available**, for the fighter |
-| **Light Blade Expertise** | | +1 to attack rolls with light blades, and +1 damage with combat advantage | HotFL, not confirmed | **Available**, for the rogue |
-| **Weapon Expertise** | | +1 to attack rolls with one group of weapons | PHB2 | Ready, but the two above are better |
-| **Toughness** | | +5 HP | PHB | **In the game**, for the cleric |
+| **Light Blade Expertise** | | +1 to attack rolls with light blades, and +1 damage with combat advantage | HotFL | **Available**, for the rogue |
+| **Staff Expertise** | | +1 to attack rolls with a staff and with spells cast through one, which don't provoke opportunity attacks. +1 reach with the staff | HotFL | **Available**, for the wizard |
+| **Versatile Expertise** | | +1 to attack rolls with one group of weapons and one kind of implement | PHB3 | **Available**, for the cleric |
+| **Weapon Expertise** | | +1 to attack rolls with one group of weapons | PHB2 | Ready, but the expertise feats above are better |
+| **Toughness** | | +5 HP | PHB | **In the game**, for the fighter |
 | **Improved Initiative** | | +4 initiative | PHB | **Available** |
 | **Unarmored Agility** | Cloth armor or none | +2 AC | PHB3 | **In the game**, for the wizard |
-| **Improved Defenses** | | +1 Fortitude, Reflex and Will | HotFL | Ready: the kobold priest attacks Reflex |
-| **Defensive Mobility** | | +2 AC against opportunity attacks | PHB | **Available** |
+| **Improved Defenses** | | +1 Fortitude, Reflex and Will | HotFL | Ready: the necromancer and the prophet attack Fortitude |
 | **Combat Reflexes** | Dex 13 | +1 to opportunity attack rolls | PHB | Ready |
 | **Vicious Advantage** | | Combat advantage against slowed and immobilized enemies | PHB3 | Ready: fits Steel Serpent Strike and Turn Undead |
 | **Melee Training** | | Basic melee attacks use another ability instead of Str, with only half its modifier to damage | PHB2, HotFL | Ready: the book's way to let the rogue use Dex |

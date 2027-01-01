@@ -1,4 +1,4 @@
-import { isAlive } from "./creatures";
+import { hasCondition, isAlive, takesUpSpace } from "./creatures";
 import type { Creature, GameMap, GameState, Pos, Terrain } from "./types";
 import { zonesEntered } from "./zones";
 
@@ -38,23 +38,46 @@ export function parseMap(rows: string[]): GameMap {
  * any corner of one to any corner of the other without touching a wall.
  */
 export function hasLineOfEffect(map: GameMap, from: Pos, to: Pos): boolean {
+  const walls = wallsBetween(map, from, to);
+  return corners(from, 0.01).some((a) => corners(to, 0.01).some((b) => !walls.some((wall) => crossesSquare(a, b, wall, true))));
+}
+
+/** Walls in the rectangle between two squares: the only ones that could be in the way. */
+export function wallsBetween(map: GameMap, from: Pos, to: Pos): Pos[] {
   const walls: Pos[] = [];
   for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) {
     for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
       if (terrainAt(map, { x, y }) === "wall") walls.push({ x, y });
     }
   }
-  return corners(from).some((a) => corners(to).some((b) => !walls.some((wall) => touchesSquare(a, b, wall))));
+  return walls;
 }
 
-/** Corners sit just inside the square, so standing against a wall doesn't block you. */
-function corners({ x, y }: Pos): Pos[] {
-  const inset = 0.01;
+/**
+ * For cover: how many of the four corners of `to` are blocked from the best corner of `from`,
+ * and by which squares. Lines that only run along the edge of a square aren't blocked by it.
+ */
+export function blockedCorners(from: Pos, to: Pos, obstacles: Pos[]): { count: number; by: Pos[] } {
+  const ends = corners(to);
+  const blocked = (a: Pos, b: Pos) => obstacles.some((square) => crossesSquare(a, b, square, false));
+  let best = { corner: from, count: Infinity };
+  // The AI asks this all the time, so stop as soon as nothing is in the way.
+  for (const corner of corners(from)) {
+    const count = ends.filter((end) => blocked(corner, end)).length;
+    if (count === 0) return { count, by: [] };
+    if (count < best.count) best = { corner, count };
+  }
+  const by = obstacles.filter((square) => ends.some((end) => crossesSquare(best.corner, end, square, false)));
+  return { count: best.count, by };
+}
+
+/** With an inset, corners sit just inside the square, so standing against a wall doesn't block you. */
+function corners({ x, y }: Pos, inset = 0): Pos[] {
   return [x + inset, x + 1 - inset].flatMap((cx) => [y + inset, y + 1 - inset].map((cy) => ({ x: cx, y: cy })));
 }
 
-/** Does the line from a to b touch the given square, edges included? */
-function touchesSquare(a: Pos, b: Pos, square: Pos): boolean {
+/** Does the line from a to b go through the given square? Its edges can count too, or not. */
+function crossesSquare(a: Pos, b: Pos, square: Pos, edges: boolean): boolean {
   // Narrow down the part of the line (0 = a, 1 = b) that is inside the square on both axes.
   let enter = 0;
   let exit = 1;
@@ -63,7 +86,7 @@ function touchesSquare(a: Pos, b: Pos, square: Pos): boolean {
     const high = low + 1;
     const delta = b[axis] - a[axis];
     if (delta === 0) {
-      if (a[axis] < low || a[axis] > high) return false;
+      if (edges ? a[axis] < low || a[axis] > high : a[axis] <= low || a[axis] >= high) return false;
       continue;
     }
     const t1 = (low - a[axis]) / delta;
@@ -71,7 +94,7 @@ function touchesSquare(a: Pos, b: Pos, square: Pos): boolean {
     enter = Math.max(enter, Math.min(t1, t2));
     exit = Math.min(exit, Math.max(t1, t2));
   }
-  return enter <= exit + 1e-9;
+  return edges ? enter <= exit + 1e-9 : enter < exit - 1e-9;
 }
 
 export interface ReachableSquare {
@@ -99,10 +122,14 @@ const STEPS: Pos[] = [
 export function reachableSquares(
   state: GameState, mover: Creature, speed: number, threatsAt: (pos: Pos) => string[] = () => [],
 ): ReachableSquare[] {
+  if (hasCondition(mover, "prone")) return []; // it has to stand up first
   const { map } = state;
   const keyOf = (pos: Pos) => pos.y * map.width + pos.x;
   const occupants = new Map(
-    state.creatures.filter((c) => c.id !== mover.id && isAlive(c)).map((c) => [keyOf(c.pos), c]),
+    state.creatures
+      .filter((c) => c.id !== mover.id && takesUpSpace(c))
+      .sort((a, b) => Number(isAlive(a)) - Number(isAlive(b))) // in a shared square, whoever stands counts
+      .map((c) => [keyOf(c.pos), c]),
   );
 
   // Dijkstra, except each square can keep several routes: a short one that
@@ -133,9 +160,9 @@ export function reachableSquares(
           terrainAt(map, { x: current.pos.x, y: pos.y }) === "wall");
       if (cutsCorner) continue;
 
-      // You can move through allies, but not enemies.
+      // You can move through allies and the dying, but not enemies.
       const occupant = occupants.get(keyOf(pos));
-      if (occupant && occupant.team !== mover.team) continue;
+      if (occupant && isAlive(occupant) && occupant.team !== mover.team) continue;
 
       const cost = current.cost + squareCost(map, pos);
       if (cost > speed) continue;

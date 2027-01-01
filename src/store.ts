@@ -17,6 +17,8 @@ export class BattleStore {
   private listeners: Listener[] = [];
   private selected: Selection = null;
   private stepTarget: string | null = null;
+  /** How things were before each move that can still be taken back, oldest first. */
+  private beforeMoves: GameState[] = [];
   private waiting: { action: Action; answers: boolean[]; offer: Offer } | null = null;
 
   constructor(readonly statBlocks: StatBlocks, private current: GameState) {}
@@ -76,6 +78,29 @@ export class BattleStore {
     if (!this.waiting) this.run(action, []);
   }
 
+  get canUndoMove(): boolean {
+    return this.beforeMoves.length > 0 && !this.waiting;
+  }
+
+  /** Go back to the start of the last move, even if it was taken in parts. */
+  undoMove(): void {
+    if (!this.canUndoMove) return;
+    this.current = this.beforeMoves.pop()!;
+    this.selected = null;
+    this.stepTarget = null;
+    const { id, pos } = activeCreature(this.current);
+    this.notify([{ type: "moveUndone", creatureId: id, to: pos }]);
+  }
+
+  /** Moves can be taken back until something reacts to them, or the hero does something else. */
+  private rememberMove(action: Action, events: GameEvent[]): void {
+    const quiet = (action.type === "move" || action.type === "shift") && this.controller === "player" &&
+      events.every(({ type }) => type === "moved" || type === "spotted");
+    if (!quiet) this.beforeMoves = [];
+    // The rest of a move goes back to where the move began.
+    else if (!events.some((event) => event.type === "moved" && event.continued)) this.beforeMoves.push(this.current);
+  }
+
   /** Use what was offered or not, and carry on with the attack. */
   answer(use: boolean): void {
     if (!this.waiting) return;
@@ -106,6 +131,7 @@ export class BattleStore {
       console.warn(`Rejected ${action.type}: ${result.reason}`);
       return;
     }
+    this.rememberMove(action, result.events);
     this.current = result.state;
     this.selected = null;
     this.stepTarget = null;

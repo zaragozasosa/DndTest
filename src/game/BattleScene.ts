@@ -1,16 +1,18 @@
 import * as Phaser from "phaser";
 import { combatAdvantage, flankingPartner } from "../rules/combat/modifiers";
 import {
-  activeCreature, getCreature, getStatBlock, getWinner, isAlive, isAttack, isBloodied,
+  activeCreature, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isAttack, isBloodied, isBones, isDying, markerOf, takesUpSpace,
 } from "../rules/creatures";
 import { isLure, legalBlasts, legalMoves, legalNewMoves, legalShifts, legalTargets, slideSquares, stepSquares, teleportSquares, type Blast } from "../rules/combat/legal";
-import { samePos, terrainAt, type ReachableSquare } from "../rules/grid";
-import type { ConditionType, Creature, GameEvent, Pos, Team } from "../rules/types";
+import { hideOptionAt, isGoodHidingSpot, type PlannedHide } from "../rules/combat/hiding";
+import { samePos, type ReachableSquare } from "../rules/grid";
+import type { Creature, GameEvent, Pos } from "../rules/types";
 import type { BattleStore } from "../store";
 import { MapCamera } from "./MapCamera";
+import { TILE, drawBones, drawHidingSpot, drawTerrain, drawZones, labelFor, outlineThickets } from "./mapArt";
+import { DYING_ALPHA, FONT, MARK_RADIUS, TEAM_COLORS, TOKEN_RADIUS, drawDarkHalf, drawDashedOutline, drawDiamond, drawMark, drawTentacles, drawTokenEye, lettersOf } from "./tokenArt";
 import type { Point } from "./viewport";
 
-export const TILE = 64;
 const STEP_MS = 110;
 /** Pause after each hit or miss, before whatever comes next. */
 const ATTACK_MS = 350;
@@ -18,62 +20,82 @@ const ATTACK_MS = 350;
 const MONSTER_DELAY_MS = 500;
 const HP_BAR_WIDTH = TILE * 0.72;
 
-const TERRAIN_COLORS = { floor: 0x3a3f4b, wall: 0x171a21, difficult: 0x4d5a3a, thicket: 0x28504f };
-const THICKET_SPOTS = 0x5fa39a;
-const TEAM_COLORS: Record<Team, number> = { heroes: 0x4c8dd6, monsters: 0xc9524a };
 const HIGHLIGHT = 0xf2c14e;
 const TARGET = 0xff7a5c;
 const HEALTHY = 0x7bc47f;
-/** Zones that only hurt enemies, and zones that hurt anyone. */
-const ZONE_COLORS = { enemies: 0xff8a2a, everyone: 0x9a6be0 };
-/** Letters shown on a token. The sidebar spells them out. */
-const BADGES: Record<ConditionType, string> = {
-  marked: "M", slowed: "S", immobilized: "I", weakened: "W", branded: "R", shielded: "+", beacon: "",
-  cantShift: "", dazed: "D", blinded: "B", guarded: "+", exposed: "E", riposte: "",
-};
-const FONT = { fontFamily: "system-ui, sans-serif", fontStyle: "bold", color: "#ffffff" };
 
 const center = (pos: Pos) => ({ x: (pos.x + 0.5) * TILE, y: (pos.y + 0.5) * TILE });
 
 const squareAt = ({ x, y }: Point): Pos => ({ x: Math.floor(x / TILE), y: Math.floor(y / TILE) });
 const textResolution = (zoom: number) => Math.max(0.5, Math.ceil(zoom * 4) / 4);
 
+const HIDDEN_ALPHA = 0.6;
+
+const namesOf = (creatures: Creature[]): string => creatures.map(({ name }) => name).join(", ");
+const hidingLabel = ({ enemies, bonus, staysHiddenFrom }: PlannedHide): string =>
+  [
+    ...(enemies.length > 0 ? [`You could hide here (${bonus < 0 ? "" : "+"}${bonus}) from ${namesOf(enemies)}`] : []),
+    ...(staysHiddenFrom.length > 0 ? [`You stay hidden from ${namesOf(staysHiddenFrom)}`] : []),
+  ].join("\n");
+
 interface Token {
   container: Phaser.GameObjects.Container;
-  hpBar: Phaser.GameObjects.Rectangle;
+  circle: Phaser.GameObjects.Arc;
+  /** Shows while it is hidden. */
+  outline: Phaser.GameObjects.Graphics;
+  /** Shows while it can't see a hidden enemy, or wouldn't in the square under the mouse. */
+  eye: Phaser.GameObjects.Graphics;
+  /** Only heroes have a bar, because you don't know a monster's HP. */
+  hpBar?: Phaser.GameObjects.Rectangle;
+  /** Only monsters have one. It shows when they are bloodied. */
+  darkHalf?: Phaser.GameObjects.Graphics;
+  /** For monsters that transform. */
+  tentacles?: Phaser.GameObjects.Graphics;
   label: Phaser.GameObjects.Text;
-  badge: Phaser.GameObjects.Text;
+  marks: Phaser.GameObjects.Graphics;
 }
 
 /** Draws the battle and turns clicks into actions. Contains no rules. */
 export class BattleScene extends Phaser.Scene {
   private tokens = new Map<string, Token>();
+  /** Everyone who has marked someone this battle, in order. */
+  private markers: string[] = [];
   private camera!: MapCamera;
   private zones!: Phaser.GameObjects.Graphics;
+  private bones!: Phaser.GameObjects.Graphics;
   private highlights!: Phaser.GameObjects.Graphics;
   private pathPreview!: Phaser.GameObjects.Graphics;
+  /** Ids of everyone that can't see a hidden enemy right now. */
+  private unaware: string[] = [];
   /** What a click can do right now: squares to move to, creatures to attack, or areas to blast. */
   private moves: ReachableSquare[] = [];
   private targets: Creature[] = [];
   private blasts: Blast[] = [];
+  /** The square under the mouse. */
+  private hovered?: Pos;
+  /** On a touch screen, the square tapped once. The second tap moves there. */
+  private tapped?: Pos;
   /** Events still to be shown, oldest first. */
   private queue: GameEvent[] = [];
   private playing = false;
   private monsterWaiting = false;
 
-  constructor(private store: BattleStore) {
+  constructor(private store: BattleStore, private openSheet: (creatureId: string) => void) {
     super("battle");
   }
 
   create(): void {
-    this.drawMap();
+    const { map } = this.store.state;
+    drawTerrain(this.add.graphics(), map);
     this.zones = this.add.graphics();
+    outlineThickets(this.add.graphics(), map);
+    this.bones = this.add.graphics();
     this.highlights = this.add.graphics();
     this.pathPreview = this.add.graphics();
     this.createTokens();
-    const { width, height } = this.store.state.map;
-    this.camera = new MapCamera(this, { width: width * TILE, height: height * TILE }, TILE, {
-      click: (point) => this.onClick(squareAt(point)),
+    this.camera = new MapCamera(this, { width: map.width * TILE, height: map.height * TILE }, TILE, {
+      click: (point, touch) => (touch ? this.onTap(squareAt(point)) : this.onClick(squareAt(point))),
+      rightClick: (point) => this.onRightClick(squareAt(point)),
       hover: (point) => this.onHover(squareAt(point)),
       zoom: (zoom) => this.sharpenText(zoom),
     });
@@ -82,6 +104,7 @@ export class BattleScene extends Phaser.Scene {
     this.store.subscribe((events) => this.onChange(events));
 
     this.input.keyboard?.on("keydown-ESC", () => this.onEscape());
+    this.input.on("gameout", () => this.showLabel());
   }
 
   private onEscape(): void {
@@ -93,10 +116,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Draw letters at the size they are shown, so they don't look blurry or jagged. */
   private sharpenText(zoom: number): void {
-    for (const { label, badge } of this.tokens.values()) {
-      label.setResolution(textResolution(zoom));
-      badge.setResolution(textResolution(zoom));
-    }
+    for (const { label } of this.tokens.values()) label.setResolution(textResolution(zoom));
   }
 
   /** The blast aimed at this square: the one centered closest to it, then the one that hits the most. */
@@ -105,6 +125,16 @@ export class BattleScene extends Phaser.Scene {
     return this.blasts
       .filter((blast) => samePos(blast.center, square) || blast.squares.some((pos) => samePos(pos, square)))
       .sort((a, b) => gap(a) - gap(b) || b.targets.length - a.targets.length)[0];
+  }
+
+  /** There is no hovering with a finger, so the first tap on a square shows what moving there would mean. */
+  private onTap(square: Pos): void {
+    if (this.playing) return;
+    const isMove = this.choosingMove() && this.moves.some(({ pos }) => samePos(pos, square));
+    const again = this.tapped !== undefined && samePos(this.tapped, square);
+    this.tapped = isMove && !again ? square : undefined;
+    this.onHover(square);
+    if (!this.tapped) this.onClick(square);
   }
 
   private onClick(square: Pos): void {
@@ -147,7 +177,42 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** Open the sheet of whoever is there. Goes by the tokens, since the state is ahead of them during a move. */
+  private onRightClick(square: Pos): void {
+    const found = [...this.tokens].find(([, { container }]) => container.visible && samePos(squareAt(container), square));
+    if (found) this.openSheet(found[0]);
+  }
+
+  private showLabel(square?: Pos): void {
+    this.hovered = square;
+    const hiding = square && this.hidingAt(square);
+    this.showEyes(hiding && [...hiding.enemies, ...hiding.staysHiddenFrom].map(({ id }) => id));
+    const tapAgain = square && this.tapped && samePos(this.tapped, square) && "Tap again to move here";
+    const text = square && [hiding && hidingLabel(hiding), labelFor(this.store.statBlocks, this.store.state, square), tapAgain].filter(Boolean).join("\n");
+    const label = document.getElementById("terrain-label")!;
+    label.textContent = text ?? "";
+    label.hidden = !text;
+  }
+
+  private showEyes(ids = this.unaware): void {
+    for (const [id, { eye }] of this.tokens) eye.setVisible(ids.includes(id));
+  }
+
+  /** Is the player choosing where the active hero moves? */
+  private choosingMove(): boolean {
+    const { state, selection } = this.store;
+    return selection === null ? state.slides.length === 0 : selection === "extraMove" || selection === "shift";
+  }
+
+  /** Who the hero could try to hide from after moving here, if they can. */
+  private hidingAt(square: Pos): PlannedHide | undefined {
+    const { statBlocks, state, selection } = this.store;
+    const route = this.choosingMove() ? this.moves.find(({ pos }) => samePos(pos, square)) : undefined;
+    return route && hideOptionAt(statBlocks, state, route, selection !== null);
+  }
+
   private onHover(square: Pos): void {
+    this.showLabel(square);
     const move = this.moves.find((m) => samePos(m.pos, square));
     const target = this.targets.some((t) => samePos(t.pos, square));
     const blast = this.blastAt(square);
@@ -169,9 +234,12 @@ export class BattleScene extends Phaser.Scene {
       this.pathPreview.strokeCircle(x, y, TILE * 0.43);
     }
     // Join up with the ally that would be flanking an enemy with you from there.
-    const { state, statBlocks, selection, stepTargetId } = this.store;
-    if (selection === null && state.slides.length > 0) return; // someone else is moving
-    const active = activeCreature(state);
+    const { state: now, statBlocks, selection, stepTargetId } = this.store;
+    if (selection === null && now.slides.length > 0) return; // someone else is moving
+    const active = activeCreature(now);
+    // An ally you switch places with ends up in your square.
+    const creatures = now.creatures.map((c) => (c.id !== active.id && isAlive(c) && samePos(c.pos, move.pos) ? { ...c, pos: active.pos } : c));
+    const state = { ...now, creatures };
     const mover = { ...active, pos: move.pos };
     const luring = selection !== null && typeof selection !== "string" && isLure(selection);
     this.pathPreview.lineStyle(4, HIGHLIGHT, 1);
@@ -216,6 +284,7 @@ export class BattleScene extends Phaser.Scene {
     this.blasts = [];
     this.highlights.clear();
     this.pathPreview.clear();
+    this.showEyes();
 
     const points = this.pointsToShow(event);
     if (points.length === 0 || !this.camera.bringIntoView(points, () => this.play(event))) this.play(event);
@@ -229,6 +298,8 @@ export class BattleScene extends Phaser.Scene {
     };
     switch (event.type) {
       case "turnStarted":
+      case "raised":
+      case "deathSave":
         return [at(event.creatureId)];
       case "moved":
         return event.path.length > 0 ? [at(event.creatureId), center(event.path[event.path.length - 1])] : [];
@@ -236,6 +307,11 @@ export class BattleScene extends Phaser.Scene {
         return [at(event.creatureId), center(event.to)];
       case "attackRolled":
         return [at(event.creatureId), at(event.targetId)];
+      case "transformed":
+        return [at(event.creatureId)];
+      case "zoneCreated":
+      case "zoneErupted":
+        return [center(event.center)];
       default:
         return [];
     }
@@ -268,20 +344,43 @@ export class BattleScene extends Phaser.Scene {
         this.showHp(event.creatureId, event.hp);
         this.time.delayedCall(ATTACK_MS, () => this.playNext());
         return;
+      case "deathSave":
+        this.floatText(event.creatureId, `Death save: ${event.roll}`);
+        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        return;
       case "healed":
         this.floatText(event.creatureId, `+${event.amount}`);
         this.showHp(event.creatureId, event.hp);
         this.time.delayedCall(ATTACK_MS, () => this.playNext());
         return;
+      case "raised":
+        this.showHp(event.creatureId, getCreature(this.store.state, event.creatureId).hp);
+        this.floatText(event.creatureId, "Raised!");
+        this.time.delayedCall(2 * ATTACK_MS, () => this.playNext());
+        return;
+      case "transformed":
+        this.tokens.get(event.creatureId)!.tentacles?.setVisible(true);
+        this.floatText(event.creatureId, "Transforms!");
+        this.time.delayedCall(3 * ATTACK_MS, () => this.playNext());
+        return;
       case "stopped":
         this.floatText(event.creatureId, "Stopped");
         this.time.delayedCall(ATTACK_MS, () => this.playNext());
         return;
+      case "swapped":
+        for (const [id, to] of [[event.creatureId, event.to], [event.allyId, event.allyTo]] as const) {
+          this.tweens.add({ targets: this.tokens.get(id)!.container, ...center(to), duration: STEP_MS });
+        }
+        this.time.delayedCall(STEP_MS, () => this.playNext());
+        return;
       case "pushed":
+      case "pulled":
       case "slid":
       case "teleported":
+      case "moveUndone":
       case "followed":
       case "steppedAway":
+      case "goblinTactics":
       case "lured":
         this.tweens.add({
           targets: this.tokens.get(event.creatureId)!.container,
@@ -297,13 +396,15 @@ export class BattleScene extends Phaser.Scene {
   private showHp(creatureId: string, hp: number): void {
     const { statBlocks, state } = this.store;
     const creature = { ...getCreature(state, creatureId), hp };
-    const { container, hpBar } = this.tokens.get(creatureId)!;
-    container.setVisible(isAlive(creature));
+    const { container, circle, label, hpBar, darkHalf } = this.tokens.get(creatureId)!;
+    container.setVisible(takesUpSpace(creature));
+    const dying = isDying(creature);
+    const hiddenAlpha = creature.hiddenFrom.length > 0 ? HIDDEN_ALPHA : 1;
+    circle.setAlpha(dying ? DYING_ALPHA : hiddenAlpha);
+    label.setAlpha(dying ? 1 : hiddenAlpha).setAngle(dying || hasCondition(creature, "prone") ? 90 : 0);
     const bloodied = isBloodied(statBlocks, creature);
-    // You can only see whether a monster is bloodied, not how much HP it has.
-    const visible = bloodied ? 0.5 : 1;
-    hpBar.scaleX = creature.team === "heroes" ? hp / getStatBlock(statBlocks, creature.statBlockId).maxHp : visible;
-    hpBar.setFillStyle(bloodied ? TARGET : HEALTHY);
+    darkHalf?.setVisible(bloodied);
+    hpBar?.setScale(hp / getStatBlock(statBlocks, creature.statBlockId).maxHp, 1).setFillStyle(bloodied ? TARGET : HEALTHY);
   }
 
   private floatText(creatureId: string, message: string): void {
@@ -338,6 +439,7 @@ export class BattleScene extends Phaser.Scene {
   private refresh(): void {
     const { state, statBlocks, selection, controller, stepTargetId } = this.store;
     this.queueMonsterAction();
+    this.tapped = undefined;
     this.moves = [];
     this.targets = [];
     this.blasts = [];
@@ -361,14 +463,31 @@ export class BattleScene extends Phaser.Scene {
     this.input.setDefaultCursor("default");
 
     this.zones.clear();
-    for (const { squares, enemiesOnly } of state.zones) {
-      this.zones.fillStyle(enemiesOnly ? ZONE_COLORS.enemies : ZONE_COLORS.everyone, 0.35);
-      for (const { x, y } of squares) this.zones.fillRect(x * TILE, y * TILE, TILE, TILE);
+    drawZones(this.zones, state.zones);
+    this.bones.clear();
+    for (const creature of state.creatures) {
+      if (isBones(statBlocks, creature)) drawBones(this.bones, creature.pos);
+      const { container, outline } = this.tokens.get(creature.id)!;
+      outline.setVisible(creature.hiddenFrom.length > 0);
+      // A revived hero can get up next to where they fell.
+      const { x, y } = center(creature.pos);
+      container.setPosition(x, y);
     }
+    this.unaware = state.creatures.flatMap(({ hiddenFrom }) => hiddenFrom);
+    this.showLabel(this.hovered);
 
     this.highlights.fillStyle(HIGHLIGHT, 0.16);
     for (const { pos } of this.moves) {
       this.highlights.fillRect(pos.x * TILE + 2, pos.y * TILE + 2, TILE - 4, TILE - 4);
+      // A token covers most of its square, so outline the ones to switch places with.
+      if (stepTargetId && state.creatures.some((c) => isAlive(c) && samePos(c.pos, pos))) {
+        this.highlights.lineStyle(4, HIGHLIGHT, 1).strokeRect(pos.x * TILE + 2, pos.y * TILE + 2, TILE - 4, TILE - 4);
+      }
+    }
+    if (this.choosingMove()) {
+      for (const route of this.moves) {
+        if (isGoodHidingSpot(statBlocks, state, route, selection !== null)) drawHidingSpot(this.highlights, route.pos);
+      }
     }
     for (const target of this.targets) {
       const { pos } = target;
@@ -392,50 +511,62 @@ export class BattleScene extends Phaser.Scene {
       this.highlights.lineStyle(4, HIGHLIGHT, 1).strokeCircle(x, y, TILE * 0.43);
     }
 
-    for (const { id, hp, conditions } of state.creatures) {
-      this.showHp(id, hp);
-      this.tokens.get(id)!.badge.setText(conditions.map((condition) => BADGES[condition.type]).join(""));
+    for (const { id, hp } of state.creatures) this.showHp(id, hp);
+    this.drawMarks();
+  }
+
+  /** A plain circle on whoever is marked, and one with a shield on whoever marked them. */
+  private drawMarks(): void {
+    const { state } = this.store;
+    for (const { marks } of this.tokens.values()) marks.clear();
+    const marking = new Set<string>();
+    for (const creature of state.creatures) {
+      const marker = isAlive(creature) && markerOf(state, creature);
+      if (!marker) continue;
+      marking.add(marker.id);
+      if (!this.markers.includes(marker.id)) this.markers.push(marker.id);
+      this.drawMark(creature.id, marker.id);
+    }
+    for (const id of marking) {
+      // Whoever is marked too gets both circles, side by side.
+      const alsoMarked = markerOf(state, getCreature(state, id)) !== undefined;
+      this.drawMark(id, id, alsoMarked ? -2 * MARK_RADIUS - 3 : 0);
     }
   }
 
-  private drawMap(): void {
-    const { map } = this.store.state;
-    const graphics = this.add.graphics();
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        graphics.fillStyle(TERRAIN_COLORS[terrainAt(map, { x, y })], 1);
-        graphics.fillRect(x * TILE, y * TILE, TILE, TILE);
-        if (terrainAt(map, { x, y }) === "thicket") {
-          graphics.fillStyle(THICKET_SPOTS, 0.55);
-          for (const [dx, dy, size] of [[0.2, 0.25, 6], [0.75, 0.18, 4], [0.85, 0.7, 6], [0.3, 0.82, 5], [0.52, 0.5, 4]]) {
-            graphics.fillCircle((x + dx) * TILE, (y + dy) * TILE, size);
-          }
-        }
-        graphics.lineStyle(1, 0x000000, 0.35).strokeRect(x * TILE, y * TILE, TILE, TILE);
-      }
-    }
+  private drawMark(creatureId: string, markerId: string, shift = 0): void {
+    const { marks } = this.tokens.get(creatureId)!;
+    drawMark(marks, this.markers.indexOf(markerId), creatureId === markerId, shift);
   }
 
   private createTokens(): void {
     for (const creature of this.store.state.creatures) {
-      const circle = this.add.circle(0, 0, TILE * 0.36, TEAM_COLORS[creature.team]);
-      // First letter plus any number: "Goblin 2" becomes "G2".
-      const text = creature.name[0] + (creature.name.match(/\d+$/)?.[0] ?? "");
-      const label = this.add.text(0, -2, text, { ...FONT, fontSize: "20px" }).setOrigin(0.5);
-
-      const barY = TILE * 0.36;
-      const hpBack = this.add.rectangle(0, barY, HP_BAR_WIDTH + 4, 10, 0x000000);
-      const hpBar = this.add.rectangle(-HP_BAR_WIDTH / 2, barY, HP_BAR_WIDTH, 6, HEALTHY).setOrigin(0, 0.5);
-
-      const badge = this.add
-        .text(TILE * 0.48, -TILE * 0.48, "", {
-          ...FONT, fontSize: "17px", color: "#f2c14e", stroke: "#000000", strokeThickness: 5,
-        })
-        .setOrigin(1, 0);
+      const circle = this.add.circle(0, 0, TOKEN_RADIUS, TEAM_COLORS[creature.team]);
+      const isHero = creature.team === "heroes";
+      const label = this.add.text(0, isHero ? -2 : 0, lettersOf(creature.name), { ...FONT, fontSize: "20px" }).setOrigin(0.5);
+      const marks = this.add.graphics();
+      const outline = this.add.graphics().setVisible(false);
+      drawDashedOutline(outline);
+      const eye = this.add.graphics().setVisible(false);
+      drawTokenEye(eye);
 
       const { x, y } = center(creature.pos);
-      const container = this.add.container(x, y, [circle, label, hpBack, hpBar, badge]);
-      this.tokens.set(creature.id, { container, hpBar, label, badge });
+      if (isHero) {
+        const hpBack = this.add.rectangle(0, TOKEN_RADIUS, HP_BAR_WIDTH + 4, 10, 0x000000);
+        const hpBar = this.add.rectangle(-HP_BAR_WIDTH / 2, TOKEN_RADIUS, HP_BAR_WIDTH, 6, HEALTHY).setOrigin(0, 0.5);
+        const container = this.add.container(x, y, [circle, label, outline, hpBack, hpBar, marks, eye]);
+        this.tokens.set(creature.id, { container, circle, outline, eye, hpBar, label, marks });
+      } else {
+        const darkHalf = this.add.graphics().setVisible(false);
+        drawDarkHalf(darkHalf, creature.object);
+        const tentacles = this.add.graphics().setVisible(false);
+        drawTentacles(tentacles);
+        const diamond = this.add.graphics();
+        if (creature.object) drawDiamond(diamond);
+        circle.setVisible(!creature.object);
+        const container = this.add.container(x, y, [tentacles, circle, diamond, darkHalf, label, outline, marks, eye]);
+        this.tokens.set(creature.id, { container, circle, outline, eye, darkHalf, tentacles, label, marks });
+      }
     }
   }
 }

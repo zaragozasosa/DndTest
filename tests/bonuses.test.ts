@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { heavyBladeExpertise, weaponFocus } from "../src/data/feats";
-import { fighter } from "../src/data/heroes/fighter";
+import { fighter } from "./testParty";
 import { stackBonuses, totalBonus } from "../src/rules/bonuses";
 import { buildHero } from "../src/rules/character/buildHero";
 import type { Feat } from "../src/rules/character/types";

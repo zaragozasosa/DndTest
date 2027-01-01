@@ -1,6 +1,6 @@
 import { totalBonus } from "./bonuses";
 import type {
-  ActionKind, AttackKind, AttackPower, ConditionType, Creature, Defense, GameState, Power, StatBlock, StatBlocks, Team,
+  ActionKind, AttackKind, AttackPower, ConditionType, Creature, DamageType, Defense, GameState, Power, StatBlock, StatBlocks, Team,
 } from "./types";
 
 const SLOWED_SPEED = 2;
@@ -22,7 +22,28 @@ export function getCreature(state: GameState, id: string): Creature {
 export const activeCreature = (state: GameState): Creature =>
   getCreature(state, state.turnOrder[state.turnIndex]);
 
+/** Standing, that is. A dying hero isn't. */
 export const isAlive = (creature: Creature): boolean => creature.hp > 0;
+
+/** Failed death saves that kill a hero. */
+export const DEADLY_FAILURES = 3;
+
+/** A hero at 0 HP who can still be healed. Monsters are defeated right away. */
+export const isDying = ({ hp, team, object, deathFailures }: Creature): boolean =>
+  hp <= 0 && team === "heroes" && !object && deathFailures < DEADLY_FAILURES;
+
+/** Nobody else can stop in its square. */
+export const takesUpSpace = (creature: Creature): boolean => isAlive(creature) || isDying(creature);
+
+/** Fallen, and could be raised from where it fell. */
+export const isBones = (statBlocks: StatBlocks, creature: Creature): boolean =>
+  !isAlive(creature) && !creature.burned && getStatBlock(statBlocks, creature.statBlockId).leavesBones === true;
+
+/** This much damage, after its weaknesses and resistances. */
+export function damageTaken({ vulnerable, resist }: StatBlock, amount: number, type?: DamageType): number {
+  if (!type || amount <= 0) return amount;
+  return Math.max(0, amount + (vulnerable?.[type] ?? 0) - (resist?.[type] ?? 0));
+}
 
 /** At half HP or less, but not defeated. */
 export const isBloodied = (statBlocks: StatBlocks, creature: Creature): boolean =>
@@ -33,7 +54,7 @@ export const surgeValue = (maxHp: number): number => Math.floor(maxHp / 4);
 
 /** The side that has won, or null while both sides are still standing. */
 export function getWinner(state: GameState): Team | null {
-  const standing = new Set(state.creatures.filter(isAlive).map((c) => c.team));
+  const standing = new Set(state.creatures.filter((c) => isAlive(c) && !c.object).map((c) => c.team));
   return standing.size === 1 ? [...standing][0] : null;
 }
 
@@ -64,12 +85,17 @@ export function actionFor({ actions }: Creature, { action }: Power): ActionKind 
 
 /** Does the creature have the action, the weapon in hand and, for encounter and daily powers, a use left? */
 export const isReady = (state: GameState, creature: Creature, power: Power): boolean =>
-  actionFor(creature, power) !== null && inHand(creature, power) && usesLeft(state, creature, power) > 0;
+  actionFor(creature, power) !== null && inHand(creature, power) && usesLeft(state, creature, power) > 0 &&
+  // One eruption at a time.
+  !(power.zone?.lasts === "eruption" && state.zones.some((zone) => zone.erupts && zone.sourceId === creature.id));
+
+/** What goes in usedPowers. Two versions of the same power share it. */
+export const useIdOf = (power: Power): string => power.sharesUse ?? power.id;
 
 /** Infinity for at-will powers. Daily powers also need one of the uses its side shares. */
 export function usesLeft(state: GameState, creature: Creature, power: Power): number {
   if (!power.usage) return Infinity;
-  const own = (power.uses ?? 1) - creature.usedPowers.filter((id) => id === power.id).length;
+  const own = (power.uses ?? 1) - creature.usedPowers.filter((id) => id === useIdOf(power)).length;
   return power.usage === "daily" ? Math.min(own, state.pools[creature.team].dailies) : own;
 }
 
@@ -77,7 +103,7 @@ export function usesLeft(state: GameState, creature: Creature, power: Power): nu
 export const isArea = (power: Power): boolean => ["blast", "burst", "area"].includes(power.target.type);
 
 /** Lets down your guard next to an enemy, like shooting does. */
-export const provokesWhenUsed = (power: Power): boolean => power.target.type === "ranged" || power.target.type === "area";
+export const provokesWhenUsed = ({ target, safe }: Power): boolean => !safe && (target.type === "ranged" || target.type === "area");
 
 /** Listed in usedPowers once it has been used, although it comes from a race. */
 export const SECOND_CHANCE = "second-chance";
@@ -127,7 +153,6 @@ export function defenseOf(
     { label: "Second Wind", value: hasCondition(creature, "guarded") ? GUARDED_BONUS : 0 },
     { label: "Artful Dodger", value: provoked && vs === "ac" ? (features?.artfulDodger ?? 0) : 0 },
     { label: "Nimble Reaction", type: "racial", value: provoked && vs === "ac" ? (features?.nimbleReaction ?? 0) : 0 },
-    { label: "Defensive Mobility", value: provoked && vs === "ac" ? (features?.defensiveMobility ?? 0) : 0 },
     { label: "Heavy Blade Expertise", value: provoked ? (features?.opportunityDefense ?? 0) : 0 },
     { label: "Priest's Shield", type: "power", value: vs === "ac" && hasCondition(creature, "shielded") ? SHIELDED_BONUS : 0 },
   ]);

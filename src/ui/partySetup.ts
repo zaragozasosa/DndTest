@@ -1,13 +1,13 @@
-import { ABILITY_NAMES, SKILLS, SKILL_NAMES, buildHero, trainedSkillsOf } from "../rules/character/buildHero";
+import { ABILITY_NAMES, SKILLS, SKILL_NAMES, buildHero, buildOf, talentOf, trainedSkillsOf } from "../rules/character/buildHero";
 import {
-  applyChoices, atWillSlots, canChange, canTrain, defaultChoices, featSlots, pointsLeft, problemsWith, racialBonusTo, skillSlots, weaponOf,
+  applyChoices, atWillSlots, canChange, canTrain, defaultChoices, featSlots, pointsLeft, isProficient, problemsWith, racialBonusTo, skillSlots, weaponOf,
   type HeroChoices, type HeroOptions,
 } from "../rules/character/choices";
 import type { Ability, Character, Hero } from "../rules/character/types";
 import type { Battle, Power } from "../rules/types";
-import { play } from "./battlePicker";
-import { explain, features, group } from "./characterSheet";
-import { describePower, signed } from "./describe";
+import { openTutorial } from "./navigation";
+import { equipment, explain, features, group } from "./characterSheet";
+import { describePower, signed, weaponExtras } from "./describe";
 import { byId, element } from "./dom";
 import { loadParty, saveParty } from "./partySave";
 
@@ -28,9 +28,10 @@ function button(key: string, text: string, onClick: () => void, disabled = false
  * the rest are shown as they are. Calls `start` with the finished heroes.
  */
 export function setupParty(
-  options: Record<string, HeroOptions>, battles: Battle[], battle: Battle, start: (heroes: Record<string, Hero>) => void,
+  options: Record<string, HeroOptions>, battle: Battle, start: (heroes: Record<string, Hero>) => void,
 ): void {
   const screen = byId("party");
+  screen.hidden = false;
   const party = loadParty(options);
   const ids = battle.spawns.filter((spawn) => spawn.team === "heroes").map((spawn) => spawn.statBlockId);
   const isLocked = (id: string) => party.locked.includes(id);
@@ -96,6 +97,9 @@ export function setupParty(
         const lost = option.character.powers.filter((power) => power.needsShield).map((power) => power.name);
         card.append(element("span", `Two-handed: no ${["shield", ...lost].join(", no ")}`, "detail"));
       }
+      if (weapon.reach) card.append(element("span", `Reaches ${weapon.reach} squares away`, "detail"));
+      if (weapon.brutal || weapon.highCrit) card.append(element("span", weaponExtras(weapon).replace(/^./, (first) => first.toUpperCase()), "detail"));
+      if (!isProficient(weapon, hero.character)) card.append(element("span", `Needs the ${weapon.needsFeat} feat`, "problem"));
       return card;
     });
     return group("section", "", element("h3", "Weapon"), group("div", "cards", ...cards));
@@ -125,13 +129,59 @@ export function setupParty(
     return group("section", "", element("h3", title), group("div", "cards", ...cards));
   };
 
+  /** For heroes who have more than one encounter power to pick from. */
+  const encounterSection = (option: HeroOptions, choices: HeroChoices, locked: boolean): HTMLElement[] => {
+    if (!option.encounters) return [];
+    const cards = option.encounters.map(({ id, powers }) => {
+      const built = heroFor(option, { ...choices, encounter: id }).statBlock.powers.filter((power) => powers.some((p) => p.id === power.id));
+      const text = (power: Power) => describePower(power).replace("Encounter, ", "");
+      const card = button(`encounter-${id}`, "", () => change({ encounter: id }), locked);
+      card.setAttribute("aria-pressed", String(choices.encounter === id));
+      card.append(
+        element("strong", powers[0].name),
+        ...built.map((power, i) => element("span", i === 0 ? text(power) : `${power.name}: ${text(power)}`, i === 0 ? "" : "detail")),
+      );
+      if (powers[0].invigorating && !built[0].invigorating) {
+        card.append(element("span", "Invigorating: train Endurance to get temporary HP when you hit", "detail"));
+      }
+      return card;
+    });
+    return [group("section", "", element("h3", "Encounter power"), group("div", "cards", ...cards))];
+  };
+
+  /** Clerics pick a lore, and rogues their tactics. */
+  const buildSection = ({ character }: HeroOptions, { character: hero, modifiers }: Hero, locked: boolean): HTMLElement[] => {
+    const { builds } = character.class;
+    if (!builds) return [];
+    const cards = builds.options.map(({ id, feature }) => {
+      const { name, text } = feature(modifiers);
+      const card = button(`build-${id}`, "", () => change({ build: id }), locked);
+      card.setAttribute("aria-pressed", String(buildOf(hero)?.id === id));
+      card.append(element("strong", name), element("span", text));
+      return card;
+    });
+    return [group("section", "", element("h3", builds.title), group("div", "cards", ...cards))];
+  };
+
+  const talentSection = ({ character }: HeroOptions, { character: hero }: Hero, locked: boolean): HTMLElement[] => {
+    const { talents } = character.class;
+    if (!talents) return [];
+    const cards = talents.options.map(({ id, name, text }) => {
+      const card = button(`talent-${id}`, "", () => change({ talent: id }), locked);
+      card.setAttribute("aria-pressed", String(talentOf(hero)?.id === id));
+      card.append(element("strong", name), element("span", text));
+      return card;
+    });
+    return [group("section", "", element("h3", talents.title), group("div", "cards", ...cards))];
+  };
+
   /** Humans pick between two bonuses. */
   const bonusSection = ({ character: { race } }: HeroOptions, choices: HeroChoices, locked: boolean): HTMLElement[] => {
     if (!race.heroicEffort) return [];
     const { name, text } = race.heroicEffort;
     const cards = [
-      { heroicEffort: false, title: "Third at-will power", detail: "Choose three at-will powers instead of two." },
       { heroicEffort: true, title: name, detail: text },
+      { heroicEffort: false, title: "Third at-will power", detail: "Choose three at-will powers instead of two." },
     ].map(({ heroicEffort, title, detail }) => {
       const card = button(`heroic-effort-${heroicEffort}`, "", () => change({ heroicEffort }), locked);
       card.setAttribute("aria-pressed", String(choices.heroicEffort === heroicEffort));
@@ -188,7 +238,9 @@ export function setupParty(
     );
   };
 
-  const preview = ({ character, statBlock, parts, features: classFeatures, traits }: Hero): HTMLElement => {
+  /** The right side: what the choices add up to. The skills are here to balance the two columns. */
+  const preview = (hero: Hero, skills: HTMLElement): HTMLElement => {
+    const { character, statBlock, parts, features: classFeatures, traits } = hero;
     const row = (name: string, value: string, detail: string) =>
       group("tr", "", element("th", name), element("td", value), element("td", detail));
     const { ac, fortitude, reflex, will } = statBlock.defenses;
@@ -208,6 +260,8 @@ export function setupParty(
     return group(
       "div", "",
       group("section", "", element("h3", "Result"), table),
+      equipment(hero),
+      skills,
       features(`${character.class.name} features`, classFeatures),
       features(`${character.race.name} traits`, traits),
       group("section", "", element("h3", "Powers"), group("ul", "entries powers", ...powers)),
@@ -222,11 +276,6 @@ export function setupParty(
     const choices = party.choices[shown];
     const locked = isLocked(shown);
     const character = applyChoices(option, choices);
-
-    const picker = element("select", "") as HTMLSelectElement;
-    picker.dataset.key = "battle";
-    picker.append(...battles.map(({ id, name }) => new Option(name, id, false, id === battle.id)));
-    picker.addEventListener("change", () => play(battles[picker.selectedIndex]));
 
     const tabs = ids.map((id) => {
       const tab = button(`tab-${id}`, options[id].character.name, () => {
@@ -245,13 +294,15 @@ export function setupParty(
       "div", "",
       group("div", "status", element("p", status, "detail"), ...(locked ? [] : [reset])),
       abilitySection(character, choices, locked),
+      ...buildSection(option, heroFor(option, choices), locked),
+      ...talentSection(option, heroFor(option, choices), locked),
       weaponSection(option, choices, locked),
       ...bonusSection(option, choices, locked),
       atWillSection(option, choices, locked),
+      ...encounterSection(option, choices, locked),
       featSection(option, character, choices, locked),
-      skillSection(option, choices, locked),
     );
-    const body = group("div", "", chooser, preview(heroFor(option, choices)));
+    const body = group("div", "", chooser, preview(heroFor(option, choices), skillSection(option, choices, locked)));
     body.id = "party-content";
 
     const problems = ids.flatMap((id) =>
@@ -269,8 +320,9 @@ export function setupParty(
     screen.replaceChildren(
       group(
         "header", "",
+        button("tutorial", "Back to tutorial", openTutorial),
         element("h1", "Your party"),
-        group("label", "", element("span", "Battle"), picker),
+        element("p", battle.name, "detail"),
         group("div", "tabs", ...tabs),
       ),
       body,

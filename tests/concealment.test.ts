@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
 import { chooseAction } from "../src/rules/ai";
 import { isAttack, getCreature } from "../src/rules/creatures";
 import { attackBonus } from "../src/rules/combat/modifiers";

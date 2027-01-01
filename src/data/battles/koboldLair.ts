@@ -5,10 +5,12 @@ const kobold = (id: string, name: string, statBlockId: string, x: number, y: num
   ({ id, name, statBlockId, team: "monsters", pos: { x, y } });
 const whelp = (number: number, x: number, y: number) => kobold(`whelp-${number}`, `Whelp ${number}`, "kobold-whelp", x, y);
 
-/** An open cavern. The heroes start in the west, joined by the wizard, and the kobolds come from the east. */
+/** Not in the game right now: the ritual took its place. Add it to index.ts to play it. An open cavern. The heroes start in the west, joined by the wizard, and the kobolds come from the east. */
 export const koboldLair: Battle = {
   id: "kobold-lair",
   name: "Kobold lair",
+  summary: "Kobolds in their lair. Not in the game right now.",
+  preview: { x: 0, y: 0, width: 12 },
   // "#" wall, "~" difficult terrain, "*" fungus thicket (concealment), "." floor
   map: parseMap([
     "########################",

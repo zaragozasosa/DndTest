@@ -5,6 +5,6 @@ export const inZone = (zone: Zone, pos: Pos): boolean => zone.squares.some(({ x,
 
 export const zoneAffects = (zone: Zone, creature: Creature): boolean => !zone.enemiesOnly || creature.team !== zone.team;
 
-/** Zones that would hurt this creature for taking this step. Moving around inside one isn't entering it. */
+/** Zones that would hurt this creature for taking this step. Moving around inside one isn't entering it, and eruptions come later. */
 export const zonesEntered = (state: GameState, creature: Creature, from: Pos, to: Pos): Zone[] =>
-  state.zones.filter((zone) => zoneAffects(zone, creature) && inZone(zone, to) && !inZone(zone, from));
+  state.zones.filter((zone) => !zone.erupts && zoneAffects(zone, creature) && inZone(zone, to) && !inZone(zone, from));

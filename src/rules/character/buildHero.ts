@@ -1,6 +1,6 @@
 import { stackBonuses, totalBonus } from "../bonuses";
 import type { AttackPower, Bonus, Defense, Dice, Effect, Features, Power, Skill, Targeting } from "../types";
-import type { Ability, AbilityScores, Character, Feature, Hero, HeroEffect, HeroPower, Weapon } from "./types";
+import type { Ability, AbilityScores, Character, ClassBuild, ClassTalent, Feature, Hero, HeroEffect, HeroPower, ImplementGroup, Weapon, WeaponGroup } from "./types";
 
 export const ABILITY_NAMES: Record<Ability, string> = {
   str: "Strength", con: "Constitution", dex: "Dexterity", int: "Intelligence", wis: "Wisdom", cha: "Charisma",
@@ -22,6 +22,24 @@ const SKILL_ABILITIES: Record<Skill, Ability> = {
 const PHYSICAL: Ability[] = ["str", "con", "dex"];
 const TRAINED_BONUS = 5;
 
+/** The chosen build, for classes that have them. */
+export const buildOf = ({ class: { builds }, build }: Pick<Character, "class" | "build">): ClassBuild | undefined =>
+  builds?.options.find(({ id }) => id === build) ?? builds?.options[0];
+
+/** The chosen talent, for classes that have them. */
+export const talentOf = ({ class: { talents }, talent }: Pick<Character, "class" | "talent">): ClassTalent | undefined =>
+  talents?.options.find(({ id }) => id === talent) ?? talents?.options[0];
+
+/** How far this character can shoot with a weapon. Undefined for melee weapons. */
+export const rangeOf = (character: Character, weapon: Weapon): number | undefined =>
+  weapon.range === undefined ? undefined : weapon.range + (talentOf(character)?.extraRange?.(weapon) ?? 0);
+
+const holds = ({ powers }: Character, group: WeaponGroup): boolean => powers.some((power) => power.attack?.weapon?.group === group);
+
+/** What the character casts through, if it has something its class can use. */
+export const implementOf = (character: Character): ImplementGroup | undefined =>
+  character.class.implements?.find((group) => group === "holy symbol" || holds(character, group));
+
 export const abilityModifier = (score: number): number => Math.floor((score - 10) / 2);
 
 /** From the class, and the ones that were chosen. */
@@ -36,10 +54,14 @@ export function buildHero(character: Character): Hero {
   const tier = level >= 21 ? 3 : level >= 11 ? 2 : 1;
   const weaponFeats = (weapon: Weapon | undefined, kind: "attack" | "damage"): Bonus[] =>
     feats.flatMap(({ name: label, bonuses }) =>
-      weapon && bonuses?.weapon?.group === weapon.group 
-        ? [{ label, type: "feat" as const, value: (bonuses.weapon[kind] ?? 0) * tier }]
+      weapon && bonuses?.weapon && [bonuses.weapon.group].flat().includes(weapon.group)
+        ? [{ label, type: "feat" as const, value: (bonuses.weapon[kind] ?? 0) * (bonuses.weapon.fixed ? 1 : tier) }]
         : [],
     );
+  const implement = implementOf(character);
+  const implementFeats = feats.flatMap((feat) => (implement && feat.bonuses?.implement?.group === implement ? [{ ...feat.bonuses.implement, label: feat.name }] : []));
+  const extraReach = (weapon: Weapon | undefined): number =>
+    feats.reduce((total, { bonuses }) => total + (weapon && bonuses?.reach?.group === weapon.group ? bonuses.reach.squares : 0), 0);
   const lightBladeDamage = tier * feats.reduce((total, feat) => total + (feat.bonuses?.lightBladeDamage ?? 0), 0);
   const modifiers = Object.fromEntries(
     Object.entries(abilities).map(([ability, score]) => [ability, abilityModifier(score)]),
@@ -59,7 +81,8 @@ export function buildHero(character: Character): Hero {
     ]);
   const shieldPart: Bonus = { label: shield?.name ?? "shield", type: "shield", value: shield?.bonus ?? 0 };
 
-  const holdsStaff = character.powers.some((power) => power.attack?.weapon?.group === "staff");
+  const build = buildOf(character);
+  const talent = talentOf(character);
 
   const parts: Hero["parts"] = {
     maxHp: stackBonuses([
@@ -73,7 +96,8 @@ export function buildHero(character: Character): Hero {
       ...(armor.heavy ? [] : [best("dex", "int")]),
       { label: armor.name, type: "armor", value: armor.ac },
       shieldPart,
-      { label: "Staff of Defense", value: holdsStaff ? (characterClass.staffDefense ?? 0) : 0 },
+      { label: build?.feature(modifiers).name ?? "", type: "shield", value: build?.shieldBonus ?? 0 },
+      { label: "Staff of Defense", value: holds(character, "staff") ? (characterClass.staffDefense ?? 0) : 0 },
       ...feats.map((feat): Bonus => ({ label: feat.name, type: "feat", value: feat.bonuses?.ac ?? 0 })),
     ),
     fortitude: defense("fortitude", best("str", "con")),
@@ -93,8 +117,10 @@ export function buildHero(character: Character): Hero {
       halfLevel,
       { label: `${weapon?.name} proficiency`, type: "proficiency", value: weapon?.proficiency ?? 0 },
       { label: "Weapon Talent", value: weapon ? (characterClass.weaponTalent?.(weapon) ?? 0) : 0 },
+      { label: talent?.name ?? "", value: weapon ? (talent?.attack(weapon) ?? 0) : 0 },
       { label: power?.name ?? "", value: power?.accuracy ?? 0 },
       ...weaponFeats(weapon, "attack"),
+      ...(power?.attack?.implement ? implementFeats.map(({ label, attack = 0 }): Bonus => ({ label, type: "feat", value: attack * tier })) : []),
     ]);
   const attackParts = Object.fromEntries(
     character.powers.flatMap((power) =>
@@ -102,10 +128,22 @@ export function buildHero(character: Character): Hero {
     ),
   );
 
+  const trained = trainedSkillsOf(character);
   const powerFor = (power: HeroPower): Power => {
     const { id: powerId, name: powerName, attack, riposte } = power;
-    const damage = totalBonus(weaponFeats(attack?.weapon, "damage"));
-    const built = buildPower(power, modifiers, totalBonus(attackParts[powerId] ?? []), damage, halfLevel.value);
+    const bothHands = attack?.weapon?.versatile && !shield ? 1 : 0;
+    const damage = totalBonus(weaponFeats(attack?.weapon, "damage")) + bothHands;
+    const plain = buildPower(power, modifiers, totalBonus(attackParts[powerId] ?? []), damage, halfLevel.value, tier);
+    const { target } = plain;
+    const built: Power = {
+      ...plain,
+      ...(target.type === "melee" && { target: { ...target, reach: target.reach + extraReach(attack?.weapon) } }),
+      ...(target.type === "ranged" && power.range === undefined && attack?.weapon && {
+        target: { ...target, range: rangeOf(character, attack.weapon) ?? target.range },
+      }),
+      ...(attack?.implement && implementFeats.some(({ safe }) => safe) && ["ranged", "area"].includes(target.type) && { safe: true as const }),
+      ...(power.invigorating && trained.includes("endurance") && modifiers.con > 0 && { invigorating: modifiers.con }),
+    };
     if (!attack || !riposte) return built;
     const strike: HeroPower = {
       id: powerId, name: powerName, action: "standard",
@@ -113,10 +151,9 @@ export function buildHero(character: Character): Hero {
       hit: [{ type: "weaponDamage", times: 1, abilities: [riposte] }],
     };
     const bonus = totalBonus(attackPartsFor(attack.weapon, riposte));
-    return { ...built, riposte: buildPower(strike, modifiers, bonus, damage, halfLevel.value) as AttackPower };
+    return { ...built, riposte: buildPower(strike, modifiers, bonus, damage, halfLevel.value, tier) as AttackPower };
   };
 
-  const trained = trainedSkillsOf(character);
   const skillPartsFor = (skill: Skill): Bonus[] => {
     const key = SKILL_ABILITIES[skill];
     const hindered = PHYSICAL.includes(key);
@@ -131,7 +168,7 @@ export function buildHero(character: Character): Hero {
   };
   const skillParts = Object.fromEntries(SKILLS.map((skill) => [skill, skillPartsFor(skill)])) as Hero["skillParts"];
 
-  const features = characterClass.features(modifiers);
+  const features = [...characterClass.features(modifiers), ...(talent ? [{ name: talent.name, text: talent.text }] : []), ...(build ? [build.feature(modifiers)] : [])];
   const traits = traitsOf(character);
   return {
     character,
@@ -185,19 +222,19 @@ function traitsOf({ race, racialBonus, heroicEffort }: Character): Feature[] {
 }
 
 function buildPower(
-  power: HeroPower, modifiers: AbilityScores, attackBonus: number, damageBonus: number, halfLevel: number,
+  power: HeroPower, modifiers: AbilityScores, attackBonus: number, damageBonus: number, halfLevel: number, tier: number,
 ): Power {
   const {
-    attack, hit, effect, blast, burst, ally, needsShield, missDamage, riposte, accuracy, range: ownRange, area, everyone,
-    zone, teleport, ...rest
+    attack, hit, effect, blast, burst, ally, needsShield, needsThrown, missDamage, riposte, accuracy, range: ownRange, area, everyone,
+    zone, teleport, invigorating, ...rest
   } = power;
-  const build = (list: HeroEffect[]) => list.map((item) => buildEffect(item, modifiers, attack?.weapon, damageBonus, halfLevel));
+  const build = (list: HeroEffect[]) => list.map((item) => buildEffect(item, modifiers, attack?.weapon, damageBonus, halfLevel, tier));
   const built = { ...rest, hit: build(hit), ...(effect && { effect: build(effect) }) };
   if (teleport !== undefined) return { ...built, target: { type: "teleport", range: teleport } };
   if (!attack) return { ...built, target: ally === undefined ? { type: "self" } : { type: "ally", range: ally } };
   const range = ownRange ?? attack.weapon?.range;
   const onMiss = missDamage ? Math.floor(modifiers[missDamage] / (attack.weapon?.twoHanded ? 1 : 2)) : 0;
-  let target: Targeting = range === undefined ? { type: "melee", reach: 1 } : { type: "ranged", range };
+  let target: Targeting = range === undefined ? { type: "melee", reach: attack.weapon?.reach ?? 1 } : { type: "ranged", range };
   if (blast !== undefined) target = { type: "blast", size: blast, ...(everyone && { everyone }) };
   if (area) target = { type: "area", ...area, ...(everyone && { everyone }) };
   if (burst) target = { type: "burst", ...burst };
@@ -214,18 +251,25 @@ function buildPower(
 
 function buildEffect(
   effect: HeroEffect, modifiers: AbilityScores, weapon: Weapon | undefined, damageBonus: number, halfLevel: number,
+  tier: number,
 ): Effect {
   switch (effect.type) {
     case "weaponDamage": {
       if (!weapon) throw new Error("Weapon damage needs a power with a weapon attack");
       const [count, sides] = weapon.dice.split("d").map(Number);
       const dice: Dice = `${count * effect.times}d${sides}`;
-      return { type: "damage", dice, bonus: effect.abilities.reduce((total, key) => total + modifiers[key], damageBonus) };
+      return {
+        type: "damage", dice, bonus: effect.abilities.reduce((total, key) => total + modifiers[key], damageBonus),
+        ...(weapon.brutal && { brutal: weapon.brutal }),
+        ...(weapon.highCrit && { critDice: `${count * tier}d${sides}` as Dice }),
+      };
     }
     case "abilityDamage":
-      return { type: "damage", dice: effect.dice, bonus: modifiers[effect.ability] };
+      return { type: "damage", dice: effect.dice, bonus: modifiers[effect.ability], damageType: effect.damageType };
     case "push":
       return { type: "push", squares: effect.squares + modifiers[effect.plus] };
+    case "flee":
+      return { type: "flee", plus: modifiers[effect.plus] };
     case "tempHp":
       return { type: "tempHp", amount: Math.max(0, modifiers[effect.ability] + halfLevel) };
     case "damageAnother":

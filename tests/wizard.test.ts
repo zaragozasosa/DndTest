@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { heroes } from "../src/data/heroes";
-import { statBlocks } from "../src/data/statBlocks";
+import { heroes } from "./testParty";
+import { statBlocks } from "./testParty";
 import { applyAction } from "../src/rules/combat/engine";
 import { legalBlasts, slideSquares } from "../src/rules/combat/legal";
 import { getCreature } from "../src/rules/creatures";
@@ -90,7 +90,7 @@ it("Grasping Shadows slows whoever walks in, partway through the move, until you
 
 it("pushing someone into a zone hurts them, and can win the battle", () => {
   const start = patch(battle({ fighter: [3, 3], g1: [4, 3] }), "g1", { hp: 500 });
-  const zone = { id: "z", name: "Fire", team: "heroes" as const, squares: [{ x: 5, y: 3 }], damage: 999, until: null, hurt: [] };
+  const zone = { id: "z", name: "Fire", element: "fire" as const, sourceId: "wizard", team: "heroes" as const, squares: [{ x: 5, y: 3 }], damage: 999, until: null, hurt: [] };
   const { events } = until({ ...start, zones: [zone] }, use("tide-of-iron", "g1"), allHit);
   expect(events.filter((e) => e.type === "battleEnded")).toHaveLength(1);
 });

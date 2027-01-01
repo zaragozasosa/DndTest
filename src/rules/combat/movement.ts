@@ -1,10 +1,10 @@
 import { getCreature, getStatBlock, getWinner, isAlive, speedOf } from "../creatures";
-import { samePos, squareCost } from "../grid";
+import { distance, samePos, squareCost } from "../grid";
 import type { Decide, GameEvent, GameState, Pos, StatBlocks } from "../types";
 import { zonesEntered } from "../zones";
 import { challenge, provoke } from "./attacks";
 import { enterZones } from "./effects";
-import { opportunityAttackers } from "./legal";
+import { opportunityAttackers, routesFor } from "./legal";
 import { updateCreature, type Step } from "./step";
 
 /**
@@ -13,7 +13,7 @@ import { updateCreature, type Step } from "./step";
  */
 export function followPath(
   statBlocks: StatBlocks, state: GameState, moverId: string, path: Pos[],
-  spent: "move" | "standard" | "power", manner: "walk" | "shift",
+  spent: "move" | "standard" | "power" | "fear", manner: "walk" | "shift",
   continued = false, used = 0, decide?: Decide,
 ): Step {
   let step: Step = { state, events: [] };
@@ -42,7 +42,7 @@ export function followPath(
   for (const pos of path) {
     const mover = getCreature(step.state, moverId);
     used += squareCost(state.map, pos);
-    if (manner === "walk" && spent !== "power" && used > speedOf(statBlocks, mover)) {
+    if (manner === "walk" && (spent === "move" || spent === "standard") && used > speedOf(statBlocks, mover)) {
       logWalked();
       return { ...step, events: [...step.events, { type: "stopped", creatureId: moverId }] };
     }
@@ -60,12 +60,33 @@ export function followPath(
     walked.push(pos);
     if (zonesEntered(step.state, mover, mover.pos, pos).length > 0) {
       logWalked();
-      step = enterZones(step, moverId, [mover.pos, pos]);
+      step = enterZones(statBlocks, step, moverId, [mover.pos, pos]);
       if (cutShort()) return step;
     }
   }
   logWalked();
   return step;
+}
+
+/**
+ * Run as far from `from` as possible. It takes the safest way there, and stays out of
+ * harmful zones if it can. A cornered creature stays where it is.
+ */
+export function flee(statBlocks: StatBlocks, step: Step, runnerId: string, from: Pos, plus: number, decide?: Decide): Step {
+  const runner = getCreature(step.state, runnerId);
+  const speed = speedOf(statBlocks, runner);
+  if (!isAlive(runner) || speed === 0 || getWinner(step.state)) return step;
+  const straight = ({ x, y }: Pos) => Math.hypot(x - from.x, y - from.y);
+  const route = routesFor(statBlocks, step.state, runner, speed + plus)
+    .filter(({ pos }) => distance(from, pos) > distance(from, runner.pos))
+    .sort(
+      (a, b) =>
+        a.hazards.length - b.hazards.length || distance(from, b.pos) - distance(from, a.pos) ||
+        a.provokes.length - b.provokes.length || straight(b.pos) - straight(a.pos) || a.cost - b.cost,
+    )[0];
+  if (!route) return step;
+  const ran = followPath(statBlocks, step.state, runnerId, route.path, "fear", "walk", false, 0, decide);
+  return { ...ran, events: [...step.events, ...ran.events] };
 }
 
 /** Combat Superiority: a hit with an opportunity attack ends the movement. */

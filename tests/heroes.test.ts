@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { backstabber } from "../src/data/feats";
-import { heroes } from "../src/data/heroes";
-import { fighter } from "../src/data/heroes/fighter";
+import { heroes } from "./testParty";
+import { fighter } from "./testParty";
 import { abilityModifier, buildHero } from "../src/rules/character/buildHero";
 import type { Bonus } from "../src/rules/types";
 
@@ -25,7 +25,7 @@ describe("buildHero", () => {
     expect(heroes.rogue.statBlock).toMatchObject({
       maxHp: 25, speed: 6, initiativeMod: 4,
       defenses: { ac: 16, fortitude: 11, reflex: 16, will: 14 },
-      features: { sneakAttack: "2d8", firstStrike: true, artfulDodger: 4, nimbleReaction: 2, secondChance: true },
+      features: { sneakAttack: "2d8", firstStrike: true, canHide: true, artfulDodger: 4, nimbleReaction: 2, secondChance: true },
     });
     expect(heroes.rogue.surgesPerDay).toBe(7);
   });

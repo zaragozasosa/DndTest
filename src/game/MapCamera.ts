@@ -22,12 +22,14 @@ export class MapCamera {
   private glide: { tween: Phaser.Tweens.Tween; done: () => void } | null = null;
 
   /**
-   * `tile` is the size of a square. `onClick` and `onHover` get a point on the map, and
-   * `onZoom` runs whenever the zoom changes.
+   * `tile` is the size of a square. `click`, `rightClick` and `hover` get a point on the map, and
+   * `zoom` runs whenever the zoom changes.
    */
   constructor(
     private scene: Phaser.Scene, map: Size, private tile: number,
-    private on: { click: (point: Point) => void; hover: (point: Point) => void; zoom: (zoom: number) => void },
+    private on: {
+      click: (point: Point, touch: boolean) => void; rightClick: (point: Point) => void; hover: (point: Point) => void; zoom: (zoom: number) => void;
+    },
   ) {
     const { width, height } = scene.scale;
     this.view = { screen: { width, height }, map, center: { x: 0, y: 0 }, zoom: 0 };
@@ -44,15 +46,23 @@ export class MapCamera {
       if (button === 0) this.press = { start: { x, y }, last: { x, y }, dragging: false };
     });
     input.on("pointermove", (pointer: Phaser.Input.Pointer) => this.onMove(pointer));
-    input.on("pointerup", ({ x, y, button }: Phaser.Input.Pointer) => {
+    input.on("pointerup", ({ x, y, button, wasTouch }: Phaser.Input.Pointer) => {
       const { press } = this;
       if (button !== 0 || !press) return;
       this.press = null;
       const point = screenToMap(this.view, { x, y });
       if (press.dragging) this.on.hover(point);
-      else this.on.click(point);
+      else this.on.click(point, wasTouch);
     });
     input.on("pointerupoutside", () => (this.press = null));
+    // Instead of the browser's own menu.
+    const { canvas } = scene.game;
+    canvas.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.press = null; // a long press on a touch screen isn't a click too
+      const scale = canvas.width / canvas.clientWidth;
+      this.on.rightClick(screenToMap(this.view, { x: event.offsetX * scale, y: event.offsetY * scale }));
+    });
     input.on("wheel", (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
       const at = { x: pointer.x, y: pointer.y };
       this.zoomTo(this.view.zoom * Math.exp(-dy * WHEEL_ZOOM), at);

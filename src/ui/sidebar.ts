@@ -1,9 +1,10 @@
 import {
-  activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isReady, mainWeapon,
+  activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isDying, isReady, mainWeapon,
   otherWeapons, provokesWhenUsed, usesLeft,
 } from "../rules/creatures";
 import { totalBonus } from "../rules/bonuses";
-import { legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
+import { hideOption } from "../rules/combat/hiding";
+import { canStandUp, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
 import { attackBonus, damageBonus, sneakAttackDice } from "../rules/combat/modifiers";
 import { wield } from "../rules/combat/step";
 import type { Creature, Power, Usage } from "../rules/types";
@@ -150,6 +151,21 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     })];
   };
 
+  const standButton = () => {
+    const creature = activeCreature(store.state);
+    if (!canStandUp(creature)) return [];
+    return [choiceButton({
+      id: "stand-up",
+      name: "Stand up",
+      detail: creature.actions.move ? "Uses your move" : "Uses your standard",
+      tooltip: "Stop being prone, so you can move again and attack without the -2. It doesn't provoke opportunity attacks.",
+      usable: true,
+      usage: "",
+      selected: false,
+      onClick: () => store.dispatch({ type: "standUp", creatureId: creature.id }),
+    })];
+  };
+
   /** A second move has to be asked for, so nobody spends their standard action by accident. */
   const extraMoveButton = () => {
     if (!canMoveAgain()) return [];
@@ -167,6 +183,40 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
   const canMoveAgain = (): boolean =>
     store.controller === "player" && !activeCreature(store.state).actions.move &&
     legalNewMoves(store.statBlocks, store.state).length > 0;
+
+  /** Shows up after a move, greyed out if it's too late. */
+  const undoButton = () => {
+    if (!store.canUndoMove && !activeCreature(store.state).lastMove) return [];
+    return [choiceButton({
+      id: "undo-move",
+      name: "Undo move",
+      detail: store.canUndoMove ? "Back to where you were" : "Something happened",
+      tooltip: "Take back your last move. Only if nothing reacted to it, such as an opportunity attack, and you haven't done anything else since.",
+      usable: store.canUndoMove,
+      usage: "",
+      selected: false,
+      onClick: () => store.undoMove(),
+    })];
+  };
+
+  /** Greyed out until it is legal, with the reason. */
+  const hideButton = () => {
+    const creature = activeCreature(store.state);
+    if (!getStatBlock(store.statBlocks, creature.statBlockId).features?.canHide) return [];
+    const { enemies, bonus } = hideOption(store.statBlocks, store.state);
+    const usable = enemies.length > 0;
+    const whyNot = creature.hiddenFrom.length > 0 ? "Already hidden" : creature.lastMove ? "Too exposed here" : "Right after a move";
+    return [choiceButton({
+      id: "hide",
+      name: "Hide",
+      detail: usable ? `${signed(bonus)}, from ${enemies.length} ${enemies.length === 1 ? "enemy" : "enemies"}` : whyNot,
+      tooltip: `Free action. A Stealth check right after moving.${usable ? ` You can hide from ${enemies.map(({ name }) => name).join(", ")}.` : ""} You lose any squares left in your move.`,
+      usable,
+      usage: "",
+      selected: false,
+      onClick: () => store.dispatch({ type: "hide", creatureId: creature.id }),
+    })];
+  };
 
   /** One for each weapon the creature carries but isn't holding. */
   const switchButtons = () => {
@@ -208,7 +258,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     if (store.controller !== "player") return [];
     const creature = activeCreature(store.state);
     const ready = store.powers.filter((power) => isReady(store.state, creature, power));
-    return [...ready.map(powerButton), ...switchButtons(), ...extraMoveButton(), ...shiftButton()];
+    return [...standButton(), ...ready.map(powerButton), ...hideButton(), ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton()];
   };
 
   const renderPowers = () => {
@@ -237,9 +287,11 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
         const item = element("li", "", creature.team);
         item.append(sheetButton(creature));
         if (id === activeId) item.setAttribute("aria-current", "true");
-        if (!isAlive(creature)) item.classList.add("defeated");
-        else if (creature.conditions.length > 0) {
-          item.append(element("small", creature.conditions.map((c) => CONDITION_NAMES[c.type]).join(", ")));
+        if (!isAlive(creature)) {
+          if (!isDying(creature)) item.classList.add("defeated");
+        } else {
+          const notes = [...(creature.hiddenFrom.length > 0 ? ["hidden"] : []), ...creature.conditions.map((c) => CONDITION_NAMES[c.type])];
+          if (notes.length > 0) item.append(element("small", notes.join(", ")));
         }
         const bloodied = isBloodied(statBlocks, creature);
         item.append(element("span", hpText(creature), bloodied ? "bloodied" : ""));
@@ -292,6 +344,9 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
       if (store.selection?.moveFirst) {
         return `Choose where to attack ${name} from. A red ring means a free attack against you. Esc cancels.`;
       }
+      if (store.selection?.swap) {
+        return "Choose an ally to switch places with after the attack, or your own square to stay. Esc cancels.";
+      }
       return `Choose where to step. On a hit, you move there and ${name} slides into your square. Esc cancels.`;
     }
     if (store.selection && isArea(store.selection)) {
@@ -302,6 +357,7 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     if (store.selection) {
       return `${describePower(store.selection)}${bonusHint(store.selection)} Choose a target, or Esc to cancel.`;
     }
+    if (canStandUp(activeCreature(store.state))) return "You are prone. Stand up to move, or attack from the ground with -2.";
     const moves = legalMoves(store.statBlocks, store.state);
     const canMove = moves.length > 0;
     const left = movementInProgress(store.statBlocks, store.state);
@@ -311,10 +367,11 @@ export function setupSidebar(store: BattleStore, openSheet: (creatureId: string)
     const usable = store.powers.filter((power) => legalTargets(store.statBlocks, store.state, power).length > 0);
     const canAttack = usable.some(isAttack);
     if (moves.some((move) => move.provokes.length > 0)) {
-      return `${progress}Hover over a square to see who gets a free attack.`;
+      return `${progress}${matchMedia("(hover: none)").matches ? "Tap" : "Hover over"} a square to see who gets a free attack.`;
     }
     if (canMove && canAttack) return `${progress}Click a highlighted square to move, or pick an attack.`;
     if (canMove) return `${progress}Click a highlighted square to move.${orSwitch}`;
+    if (hideOption(store.statBlocks, store.state).enemies.length > 0) return "You can try to hide before doing anything else.";
     if (canMoveAgain()) return `Your move is used up. ${canAttack ? "Pick an attack or Extra move" : "Pick Extra move to use your standard action"}, or end your turn.`;
     if (canAttack) return "Pick an attack, or end your turn.";
     const active = activeCreature(store.state);

@@ -1,6 +1,6 @@
 // What is allowed right now. The UI, the AI and applyAction all ask here.
 import {
-  activeCreature, basicAttack, getStatBlock, getWinner, hasCondition, inHand, isAlive, isArea, isReady, markerOf, provokesWhenUsed, speedOf,
+  activeCreature, basicAttack, getStatBlock, getWinner, hasCondition, inHand, isAlive, isArea, isBones, isDying, isReady, markerOf, provokesWhenUsed, speedOf, takesUpSpace,
 } from "../creatures";
 import { distance, hasLineOfEffect, reachableSquares, samePos, terrainAt, type ReachableSquare } from "../grid";
 import type { AttackPower, Creature, GameState, Pos, Power, StatBlocks, Targeting } from "../types";
@@ -13,6 +13,8 @@ export function actionForMove(creature: Creature): "move" | "standard" | null {
   if (creature.actions.standard) return "standard";
   return null;
 }
+
+export const canStandUp = (creature: Creature): boolean => hasCondition(creature, "prone") && actionForMove(creature) !== null;
 
 /** Squares left in the move the active creature has started, or 0 if it can't go any further. */
 export function movementInProgress(statBlocks: StatBlocks, state: GameState): number {
@@ -84,16 +86,25 @@ export function legalTargets(statBlocks: StatBlocks, state: GameState, power: Po
 /**
  * The squares to choose from when using this power on this target: where to step
  * with a "lure" power, or where to attack from with a `moveFirst` power (which
- * can include staying put). Empty for powers that don't involve a choice.
+ * can include staying put), or whose place to take with a `swap` power (or your own
+ * square, to stay). Empty for powers that don't involve a choice.
  */
 export function stepSquares(
   statBlocks: StatBlocks, state: GameState, power: Power, targetId: string,
 ): ReachableSquare[] {
   const creature = activeCreature(state);
   if (isLure(power)) return shiftSquares(state, creature);
+  const stay: ReachableSquare = { pos: creature.pos, path: [], cost: 0, provokes: [], hazards: [] };
+  if (power.swap) {
+    const canMove = (c: Creature) => isAlive(c) && !hasCondition(c, "immobilized") && !hasCondition(c, "prone");
+    if (!canMove(creature)) return [];
+    const allies = state.creatures.filter(
+      (c) => c.id !== creature.id && c.team === creature.team && canMove(c) && isNextTo(state, creature, c.pos),
+    );
+    return allies.length === 0 ? [] : [stay, ...allies.map(({ pos }) => ({ ...jumpTo(state, creature, pos), path: [pos] }))];
+  }
   if (!power.moveFirst) return [];
 
-  const stay: ReachableSquare = { pos: creature.pos, path: [], cost: 0, provokes: [], hazards: [] };
   return [stay, ...routesFor(statBlocks, state, creature, power.moveFirst)]
     .filter(({ pos }) => targetsFrom(statBlocks, state, creature, pos, power).some((target) => target.id === targetId))
     .map((square) => {
@@ -107,8 +118,8 @@ export function stepSquares(
 const jumpTo = (state: GameState, creature: Creature, pos: Pos): ReachableSquare => ({
   pos, path: [], cost: 0, provokes: [], hazards: zonesEntered(state, creature, creature.pos, pos).map((zone) => zone.id),
 });
-const isFree = (state: GameState, pos: Pos): boolean =>
-  terrainAt(state.map, pos) !== "wall" && !state.creatures.some((c) => isAlive(c) && samePos(c.pos, pos));
+export const isFree = (state: GameState, pos: Pos): boolean =>
+  terrainAt(state.map, pos) !== "wall" && !state.creatures.some((c) => takesUpSpace(c) && samePos(c.pos, pos));
 
 /** Free squares the active creature can see and teleport to. Empty for other powers. */
 export function teleportSquares(state: GameState, power: Power): ReachableSquare[] {
@@ -136,6 +147,7 @@ function reachOf(target: Exclude<Targeting, { type: "self" | "teleport" }>): num
       return target.reach;
     case "ranged":
     case "ally":
+    case "fallen":
       return target.range;
     case "burst":
       return target.radius;
@@ -221,12 +233,19 @@ export function legalBlasts(statBlocks: StatBlocks, state: GameState, power: Pow
 /** Targets this power could reach if the attacker stood at `from`. Ignores whether it is ready to use. */
 export function targetsFrom(statBlocks: StatBlocks, state: GameState, attacker: Creature, from: Pos, power: Power): Creature[] {
   if (power.target.type === "self" || power.target.type === "teleport") return [attacker];
+  if (power.target.type === "fallen") {
+    const { range } = power.target;
+    return state.creatures.filter(
+      (c) => c.team === attacker.team && isBones(statBlocks, c) && isFree(state, c.pos) && !samePos(c.pos, from) &&
+        distance(from, c.pos) <= range && hasLineOfEffect(state.map, from, c.pos),
+    );
+  }
   const helpsAllies = power.target.type === "ally";
   const undeadOnly = power.target.type === "burst" && power.target.undeadOnly;
   const reach = reachOf(power.target);
   return state.creatures.filter(
     (target) =>
-      isAlive(target) &&
+      (isAlive(target) || (helpsAllies && isDying(target))) &&
       (target.team === attacker.team) === helpsAllies &&
       (!undeadOnly || getStatBlock(statBlocks, target.statBlockId).undead === true) &&
       (target.id === attacker.id ||
@@ -234,7 +253,7 @@ export function targetsFrom(statBlocks: StatBlocks, state: GameState, attacker: 
   );
 }
 
-/** Enemies that get a free attack if `creature` lets its guard down at `pos`. */
+/** Enemies that get a free attack if `creature` lets its guard down at `pos`. Nobody gets one on their own turn. */
 export function opportunityAttackers(
   statBlocks: StatBlocks, state: GameState, creature: Creature, pos: Pos,
 ): Creature[] {
@@ -242,7 +261,9 @@ export function opportunityAttackers(
     (enemy) =>
       isAlive(enemy) &&
       enemy.team !== creature.team &&
+      !creature.hiddenFrom.includes(enemy.id) &&
       !enemy.opportunityUsed &&
+      enemy.id !== activeCreature(state).id &&
       !hasCondition(enemy, "dazed") &&
       !hasCondition(enemy, "blinded") &&
       basicAttack(statBlocks, enemy) !== undefined &&

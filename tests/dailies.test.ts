@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { heroOptions } from "../src/data/heroes/options";
+import { buildHero } from "../src/rules/character/buildHero";
+import { applyChoices, defaultChoices } from "../src/rules/character/choices";
+import { statBlocks } from "./testParty";
 import { applyAction } from "../src/rules/combat/engine";
 import { legalBlasts, opportunityAttackers } from "../src/rules/combat/legal";
 import { attackBonus, combatAdvantage, flankingPartner } from "../src/rules/combat/modifiers";
@@ -98,6 +101,14 @@ describe("Blinding Barrage", () => {
   it("doesn't provoke opportunity attacks", () => {
     const close = settled(withBow(battle({ rogue: [2, 3], g1: [3, 3] })));
     expect(attacks(act(close, barrage("g1")).events).map((e) => e.creatureId)).toEqual(["rogue"]);
+  });
+
+  it("also works with a dagger, but not with a short sword, which can't be thrown", () => {
+    const powers = (weapon: string) => buildHero(applyChoices(heroOptions.rogue, { ...defaultChoices(heroOptions.rogue), weapon })).statBlock.powers;
+    expect(powers("Dagger").find((p) => p.id === "blinding-barrage-dagger"))
+      .toMatchObject({ weapon: "Dagger", usage: "daily", target: { type: "blast", size: 3 }, hit: [{ dice: "2d4" }, { condition: "blinded" }] });
+    expect(powers("Short sword").map((p) => p.id)).not.toContain("blinding-barrage-dagger");
+    expect(powers("Short sword").map((p) => p.id)).toContain("blinding-barrage");
   });
 
   it("is blocked by walls", () => {

@@ -3,14 +3,15 @@ import { expect, it } from "vitest";
 import { heroOptions } from "../src/data/heroes/options";
 import { statBlocksWith } from "../src/data/statBlocks";
 import { buildHero } from "../src/rules/character/buildHero";
-import { applyChoices, defaultChoices, type HeroChoices } from "../src/rules/character/choices";
+import { applyChoices, type HeroChoices } from "../src/rules/character/choices";
 import { applyAction } from "../src/rules/combat/engine";
 import { getCreature } from "../src/rules/creatures";
 import type { Action, GameState } from "../src/rules/types";
 import { attacks, battle, firstHits, firstMisses, patch, use, type Applied } from "./testBattle";
+import { testChoices } from "./testParty";
 
 const make = (id: string, changes: Partial<HeroChoices>) =>
-  buildHero(applyChoices(heroOptions[id], { ...defaultChoices(heroOptions[id]), ...changes }));
+  buildHero(applyChoices(heroOptions[id], { ...testChoices[id], ...changes }));
 const blocksWith = (fighter: Partial<HeroChoices> = {}) => statBlocksWith({
   fighter: make("fighter", { atWills: ["reaping-strike", "sure-strike", "cleave"], ...fighter }),
   rogue: make("rogue", { atWills: ["riposte-strike", "deft-strike", "sly-flourish"] }),

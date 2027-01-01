@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
+import { nimbleDodge } from "../src/data/feats";
+import { heroOptions } from "../src/data/heroes/options";
+import { defaultChoices, problemsWith } from "../src/rules/character/choices";
 import { applyAction } from "../src/rules/combat/engine";
 import { SECOND_CHANCE, getCreature } from "../src/rules/creatures";
 import type { ActiveCondition, GameState, Offer } from "../src/rules/types";
@@ -55,6 +58,22 @@ describe("Second Chance", () => {
     }
     const leaving = battle({ rogue: [3, 3], g1: [4, 3] });
     for (let rng = 0; rng < 50; rng++) expect(attack({ ...leaving, rng }, true, go("rogue", 0, 3)).offers).toEqual([]);
+  });
+
+  it("with Nimble Dodge, takes 5 off the new roll, which can't be a critical hit", () => {
+    const blocks = { ...statBlocks, rogue: { ...statBlocks.rogue, features: { ...statBlocks.rogue.features, ...nimbleDodge.grants } } };
+    const natural20s: string[] = [];
+    for (let rng = 0; rng < 2000; rng++) {
+      const result = applyAction(blocks, { ...beside, rng }, stab, () => true);
+      const [first, second] = attacks(result.ok ? result.events : []);
+      if (!second) continue;
+      expect(second.total - second.roll).toBe(first.total - first.roll - 5);
+      expect(second.bonuses).toContainEqual({ label: "Nimble Dodge", value: -5 });
+      if (second.roll === 20) natural20s.push(second.outcome);
+    }
+    expect(new Set(natural20s)).toEqual(new Set(["hit"]));
+    const choices = { ...defaultChoices(heroOptions.rogue), feats: ["nimble-dodge"] };
+    expect(problemsWith(heroOptions.rogue, choices)).toEqual([]);
   });
 
   it("waits for the player's answer, without changing anything until then", () => {

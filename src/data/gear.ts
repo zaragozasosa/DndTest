@@ -13,10 +13,13 @@ export const shortSword: Weapon = { name: "Short sword", proficiency: 3, dice: "
 /** Heavier than a longsword, but less accurate. */
 export const battleaxe: Weapon = { name: "Battleaxe", proficiency: 2, dice: "1d10", group: "axe" };
 export const greatsword: Weapon = { name: "Greatsword", proficiency: 3, dice: "1d10", group: "heavy blade", twoHanded: true };
-export const dagger: Weapon = { name: "Dagger", proficiency: 3, dice: "1d4", group: "light blade" };
-export const spear: Weapon = { name: "Spear", proficiency: 2, dice: "1d8", group: "spear" };
+export const dagger: Weapon = { name: "Dagger", proficiency: 3, dice: "1d4", group: "light blade", lightThrown: true };
+/** Also a polearm, but no feat here needs that. */
+export const greatspear: Weapon = { name: "Greatspear", proficiency: 3, dice: "1d10", group: "spear", twoHanded: true, reach: 2, needsFeat: "Weapon Proficiency" };
+export const warhammer: Weapon = { name: "Warhammer", proficiency: 2, dice: "1d10", group: "hammer", versatile: true };
 export const quarterstaff: Weapon = { name: "Quarterstaff", proficiency: 2, dice: "1d8", group: "staff", twoHanded: true };
-export const morningstar: Weapon = { name: "Morningstar", proficiency: 2, dice: "1d10", group: "mace", twoHanded: true };
-export const mace: Weapon = { name: "Mace", proficiency: 2, dice: "1d8", group: "mace" };
+export const executionAxe: Weapon = {
+  name: "Execution axe", proficiency: 2, dice: "1d12", group: "axe", twoHanded: true, brutal: 2, highCrit: true, needsFeat: "Dwarven Weapon Training",
+};
 export const thrownHandaxe: Weapon = { name: "Handaxe", proficiency: 2, dice: "1d6", range: 5, group: "axe" };
 export const handCrossbow: Weapon = { name: "Hand crossbow", proficiency: 2, dice: "1d6", range: 10, group: "crossbow" };

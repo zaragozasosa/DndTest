@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statBlocks } from "../src/data/statBlocks";
+import { statBlocks } from "./testParty";
 import { chooseAction } from "../src/rules/ai";
 import { applyAction } from "../src/rules/combat/engine";
 import { flankingPartner } from "../src/rules/combat/modifiers";
@@ -21,7 +21,7 @@ describe("switching weapons", () => {
     expect(getCreature(state, "rogue").actions).toEqual({ standard: true, move: true, minor: false });
     expect(allowed(state, shoot)).toBe(true);
     const near = patch(state, "g1", { pos: { x: 1, y: 3 } });
-    expect(allowed(near, use("short-sword", "g1", "rogue"))).toBe(false);
+    expect(allowed(near, use("dagger", "g1", "rogue"))).toBe(false);
     // Only one minor action a turn.
     expect(allowed(state, change("Short sword"))).toBe(false);
     expect(allowed(end(end(state)), change("Short sword"))).toBe(true);

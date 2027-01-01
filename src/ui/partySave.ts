@@ -11,7 +11,7 @@ export interface Party {
   locked: string[];
 }
 
-/** Call before loading the page for another battle. Loading it any other way starts the game again, with nobody locked. */
+/** Call before loading the page for another battle, or for the Tutorial screen. Loading it any other way starts the game again, with nobody locked. */
 export function keepLocks(): void {
   try {
     sessionStorage.setItem(CONTINUING_KEY, "yes");
@@ -42,10 +42,12 @@ function readLocks(): string[] {
   }
 }
 
-/** Whoever is still locked from the last battle. */
-function locksOnLoad(): string[] {
+/** Whoever is still locked from the last battle. Call it once when the page loads: it forgets the locks of an earlier game. */
+export function locksOnLoad(): string[] {
   try {
-    const continuing = sessionStorage.getItem(CONTINUING_KEY) !== null;
+    const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    // The browser's own Back and Forward buttons don't start the game again either.
+    const continuing = sessionStorage.getItem(CONTINUING_KEY) !== null || visit?.type === "back_forward";
     sessionStorage.removeItem(CONTINUING_KEY);
     if (!continuing) sessionStorage.removeItem(LOCKED_KEY);
   } catch {

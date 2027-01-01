@@ -17,21 +17,22 @@ function parseDice(dice: Dice): { count: number; sides: number } {
   return { count, sides };
 }
 
-/** Roll dice such as "2d6" and add them up. */
-export function rollDice(rng: number, dice: Dice): { result: number; rng: number } {
+/** Roll dice such as "2d6" and add them up. With brutal, dice that show that number or less are rolled again until they don't. */
+export function rollDice(rng: number, dice: Dice, brutal = 0): { result: number; rng: number } {
   const { count, sides } = parseDice(dice);
   let result = 0;
   for (let i = 0; i < count; i++) {
-    const roll = rollDie(rng, sides);
-    result += roll.result;
+    // Rolling again until it is higher leaves the other sides, all equally likely.
+    const roll = rollDie(rng, sides - brutal);
+    result += roll.result + brutal;
     rng = roll.rng;
   }
   return { result, rng };
 }
 
-export function averageDice(dice: Dice): number {
+export function averageDice(dice: Dice, brutal = 0): number {
   const { count, sides } = parseDice(dice);
-  return (count * (sides + 1)) / 2;
+  return (count * (sides + brutal + 1)) / 2;
 }
 
 export function maxDice(dice: Dice): number {

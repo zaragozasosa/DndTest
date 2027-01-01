@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firstMap, firstSpawns } from "../src/data/battles/firstBattle";
-import { statBlocks as gameStatBlocks } from "../src/data/statBlocks";
+import { statBlocks as gameStatBlocks } from "./testParty";
 import { activeCreature, getCreature, getWinner, isBloodied } from "../src/rules/creatures";
 import { maxDice, rollDice, rollDie } from "../src/rules/dice";
 import { attackOutcome } from "../src/rules/combat/attacks";
@@ -251,7 +251,7 @@ describe("opportunity attacks", () => {
       moveTo(4, 0),
       (e) => eventTypes(e).includes("defeated"),
     );
-    expect(eventTypes(events)).toEqual(["attackRolled", "damaged", "defeated", "turnStarted"]);
+    expect(eventTypes(events)).toEqual(["attackRolled", "damaged", "defeated", "deathSave", "turnStarted"]);
     expect(getCreature(state, "hero").pos).toEqual({ x: 1, y: 0 });
     expect(activeCreature(state).id).not.toBe("hero");
   });

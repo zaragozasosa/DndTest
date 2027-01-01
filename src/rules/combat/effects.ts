@@ -1,13 +1,13 @@
 import {
-  activeCreature, basicAttack, getCreature, getStatBlock, hasCondition, isAlive, surgeValue,
+  activeCreature, basicAttack, damageTaken, getCreature, getStatBlock, hasCondition, isAlive, isDying, surgeValue, takesUpSpace,
 } from "../creatures";
 import { maxDice, rollDice } from "../dice";
 import { distance, hasLineOfEffect, samePos, terrainAt } from "../grid";
 import type {
-  ActiveCondition, ConditionType, Creature, Dice, Effect, GameEvent, GameState, Pos, Power, StatBlocks, Zone,
+  ActiveCondition, ConditionType, Creature, DamageType, Dice, Effect, GameEvent, GameState, Pos, Power, StatBlocks, Zone,
 } from "../types";
 import { inZone, zoneAffects, zonesEntered } from "../zones";
-import { shiftSquares } from "./legal";
+import { isFree, shiftSquares } from "./legal";
 import { updateCreature, type Step } from "./step";
 
 /** What Beacon of Hope heals, and adds to later healing. */
@@ -17,6 +17,8 @@ export const BEACON_HEALING = 5;
 interface PowerUse {
   userId: string;
   targetId: string;
+  /** For powers without an attack roll. */
+  powerId?: string;
   critical: boolean;
   /** Extra dice, added to the power's first damage effect. */
   sneakAttack?: Dice;
@@ -48,25 +50,30 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
   switch (effect.type) {
     case "damage": {
       // Critical hits deal maximum damage instead of rolling.
-      const roll = (rng: number, dice: Dice) => (critical ? { result: maxDice(dice), rng } : rollDice(rng, dice));
+      const roll = (rng: number, dice: Dice, brutal?: number) => (critical ? { result: maxDice(dice), rng } : rollDice(rng, dice, brutal));
       const base = use.rolledDamage !== undefined && !critical
         ? { result: use.rolledDamage, rng: state.rng }
-        : effect.dice ? roll(state.rng, effect.dice) : { result: 0, rng: state.rng };
+        : effect.dice ? roll(state.rng, effect.dice, effect.brutal) : { result: 0, rng: state.rng };
       const extra = sneakAttack ? roll(base.rng, sneakAttack) : { result: 0, rng: base.rng };
-      const full = base.result + effect.bonus + extra.result + (use.extraDamage ?? 0);
+      const highCrit = critical && effect.critDice ? rollDice(extra.rng, effect.critDice, effect.brutal) : { result: 0, rng: extra.rng };
+      const full = base.result + effect.bonus + extra.result + highCrit.result + (use.extraDamage ?? 0);
       const amount = use.half ? Math.floor(full / 2) : full;
-      return damage({ ...step, state: { ...state, rng: extra.rng } }, targetId, weaken(amount), extra.result);
+      return damage(statBlocks, { ...step, state: { ...state, rng: highCrit.rng } }, targetId, weaken(amount), extra.result, effect.damageType);
     }
 
     case "damageAnother": {
       const other = cleaveTarget(state, user, user.pos, targetId);
-      return other ? damage(step, other.id, weaken(effect.amount)) : step;
+      return other ? damage(statBlocks, step, other.id, weaken(effect.amount)) : step;
     }
 
     case "pushAndFollow": {
-      const to = canBeMoved(statBlocks, target, 1) ? pushSquare(state, user.pos, target.pos) : undefined;
+      const to = canBeMoved(statBlocks, target, 1) ? forcedSquare(state, user.pos, target.pos, "away") : undefined;
       if (!to) return step;
       const pushed = updateCreature(state, targetId, { pos: to });
+      if (hasCondition(user, "prone")) { // it can't follow from the ground
+        const alone: Step = { state: pushed, events: [...step.events, { type: "pushed", creatureId: targetId, to, squares: 1 }] };
+        return enterZones(statBlocks, alone, targetId, [target.pos, to]);
+      }
       const moved: Step = {
         state: updateCreature(pushed, userId, { pos: target.pos }),
         events: [
@@ -75,25 +82,20 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
           { type: "followed", creatureId: userId, to: target.pos },
         ],
       };
-      return enterZones(enterZones(moved, targetId, [target.pos, to]), userId, [user.pos, target.pos]);
+      return enterZones(statBlocks, enterZones(statBlocks, moved, targetId, [target.pos, to]), userId, [user.pos, target.pos]);
     }
 
-    case "push": {
-      let pushed = state;
-      let to = target.pos;
-      let squares = 0;
-      const path = [target.pos];
-      while (canBeMoved(statBlocks, target, effect.squares - squares)) {
-        const next = pushSquare(pushed, user.pos, to);
-        if (!next) break;
-        to = next;
-        path.push(next);
-        squares++;
-        pushed = updateCreature(pushed, targetId, { pos: to });
-      }
+    case "push":
+    case "pull": {
+      const path = forcedPath(statBlocks, state, user.pos, target, effect.squares, effect.type === "push" ? "away" : "towards");
+      const squares = path.length;
       if (squares === 0) return step;
-      const moved: Step = { state: pushed, events: [...step.events, { type: "pushed", creatureId: targetId, to, squares }] };
-      return enterZones(moved, targetId, path);
+      const to = path[squares - 1];
+      const moved: Step = {
+        state: updateCreature(state, targetId, { pos: to }),
+        events: [...step.events, { type: effect.type === "push" ? "pushed" : "pulled", creatureId: targetId, to, squares }],
+      };
+      return enterZones(statBlocks, moved, targetId, [target.pos, ...path]);
     }
 
     case "slide":
@@ -111,12 +113,15 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
           { type: "lured", creatureId: targetId, to: user.pos },
         ],
       };
-      return enterZones(enterZones(moved, userId, [user.pos, to]), targetId, [target.pos, user.pos]);
+      return enterZones(statBlocks, enterZones(statBlocks, moved, userId, [user.pos, to]), targetId, [target.pos, user.pos]);
     }
+
+    case "flee":
+      return step; // it can be attacked on the way, so applyAction moves it once this attack is over
 
     case "condition": {
       if (!isAlive(target)) return step;
-      const untilId = effect.condition === "weakened" ? targetId : userId;
+      const untilId = effect.condition === "prone" ? null : effect.condition === "weakened" ? targetId : userId;
       return addCondition(step, targetId, effect.condition, userId, "end", { untilId });
     }
 
@@ -130,12 +135,12 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
 
     case "healAlly": {
       const share = (c: Creature) => c.hp / getStatBlock(statBlocks, c.statBlockId).maxHp;
-      const worst = friendsNear(state, user, effect.range).sort((a, b) => share(a) - share(b))[0];
+      const worst = friendsNear(state, user, effect.range, takesUpSpace).sort((a, b) => share(a) - share(b))[0];
       return share(worst) < 1 ? healWithSurge(statBlocks, step, user, worst.id, 0) : step;
     }
 
     case "beacon": {
-      for (const friend of friendsNear(state, user, effect.radius)) {
+      for (const friend of friendsNear(state, user, effect.radius, takesUpSpace)) {
         step = heal(statBlocks, step, friend.id, BEACON_HEALING + extraHealing(statBlocks, user));
       }
       return addCondition(step, userId, "beacon", userId, "end", { untilId: null });
@@ -178,6 +183,14 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
       return ally ? addCondition(shielded, ally.id, "shielded", userId, "end") : shielded;
     }
 
+    case "raise": {
+      const { maxHp } = getStatBlock(statBlocks, target.statBlockId);
+      return {
+        state: updateCreature(state, targetId, { hp: maxHp, tempHp: 0, conditions: [] }),
+        events: [...step.events, { type: "raised", creatureId: targetId, byId: userId, powerId: use.powerId! }],
+      };
+    }
+
     case "secondWind": {
       const { maxHp } = getStatBlock(statBlocks, target.statBlockId);
       return addCondition(heal(statBlocks, step, targetId, surgeValue(maxHp)), targetId, "guarded", userId, "start");
@@ -185,9 +198,9 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
   }
 }
 
-/** The user and every standing ally within range. */
-const friendsNear = (state: GameState, user: Creature, range: number): Creature[] =>
-  state.creatures.filter((c) => isAlive(c) && c.team === user.team).filter(
+/** The user and every standing ally within range. Healing counts the dying too. */
+const friendsNear = (state: GameState, user: Creature, range: number, counts = isAlive): Creature[] =>
+  state.creatures.filter((c) => counts(c) && c.team === user.team).filter(
     (c) => c.id === user.id || (distance(user.pos, c.pos) <= range && hasLineOfEffect(state.map, user.pos, c.pos)),
   );
 
@@ -198,69 +211,101 @@ const extraHealing = (statBlocks: StatBlocks, healer: Creature): number =>
 
 function healWithSurge(statBlocks: StatBlocks, step: Step, healer: Creature, targetId: string, extra: number): Step {
   const { maxHp } = getStatBlock(statBlocks, getCreature(step.state, targetId).statBlockId);
-  return heal(statBlocks, step, targetId, surgeValue(maxHp) + extra + extraHealing(statBlocks, healer));
+  const healed = heal(statBlocks, step, targetId, surgeValue(maxHp) + extra + extraHealing(statBlocks, healer));
+  const { features } = getStatBlock(statBlocks, healer.statBlockId);
+  return features?.battleLore ? addCondition(healed, targetId, "emboldened", healer.id, "end") : healed;
 }
 
-function heal(statBlocks: StatBlocks, step: Step, targetId: string, amount: number): Step {
+/** Any healing wakes up a dying hero, who is still on the ground. */
+export function heal(statBlocks: StatBlocks, step: Step, targetId: string, amount: number): Step {
   const target = getCreature(step.state, targetId);
   const { maxHp } = getStatBlock(statBlocks, target.statBlockId);
   const hp = Math.min(maxHp, target.hp + amount);
-  return {
-    state: updateCreature(step.state, targetId, { hp }),
-    events: [...step.events, { type: "healed", creatureId: targetId, amount: hp - target.hp, hp }],
+  const revived = isDying(target) && { revived: true as const };
+  const healed: Step = {
+    state: updateCreature(step.state, targetId, { hp, ...(revived && { pos: squareToStandIn(step.state, target) }) }),
+    events: [...step.events, { type: "healed", creatureId: targetId, amount: hp - target.hp, hp, ...revived }],
   };
+  return revived ? addCondition(healed, targetId, "prone", targetId, "end", { untilId: null }) : healed;
 }
 
-/** Can a push or slide of this many squares still move it at all? */
-const canBeMoved = (statBlocks: StatBlocks, target: Creature, squares: number): boolean =>
-  isAlive(target) && squares > (getStatBlock(statBlocks, target.statBlockId).features?.standYourGround ?? 0);
+/** Where it fell. If that was in an ally's square, on the way past, then the closest free one. */
+function squareToStandIn(state: GameState, { id, pos }: Creature): Pos {
+  if (!state.creatures.some((c) => c.id !== id && takesUpSpace(c) && samePos(c.pos, pos))) return pos;
+  const { width, height } = state.map;
+  const squares = Array.from({ length: width * height }, (_, i) => ({ x: i % width, y: Math.floor(i / width) }));
+  return squares
+    .filter((square) => isFree(state, square) && hasLineOfEffect(state.map, pos, square))
+    .sort((a, b) => distance(pos, a) - distance(pos, b))[0] ?? pos;
+}
 
-function damage(step: Step, targetId: string, amount: number, sneakAttack = 0): Step {
+/** Can a push, pull or slide of this many squares still move it at all? */
+const canBeMoved = (statBlocks: StatBlocks, target: Creature, squares: number): boolean =>
+  isAlive(target) && !target.object && squares > (getStatBlock(statBlocks, target.statBlockId).features?.standYourGround ?? 0);
+
+function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: number, sneakAttack = 0, damageType?: DamageType): Step {
   const target = getCreature(step.state, targetId);
   if (!isAlive(target)) return step;
+  const block = getStatBlock(statBlocks, target.statBlockId);
+  const amount = damageTaken(block, dealt, damageType);
+  const changed = amount - dealt;
   const absorbed = Math.min(target.tempHp, amount);
   const hp = Math.max(0, target.hp - (amount - absorbed));
-  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed }];
-  if (hp === 0) events.push({ type: "defeated", creatureId: targetId });
-  return { state: updateCreature(step.state, targetId, { hp, tempHp: target.tempHp - absorbed }), events };
+  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed, ...(damageType && { damageType }), ...(changed !== 0 && { changed }) }];
+  const burned = hp === 0 && damageType === "radiant" && block.leavesBones && { burned: true as const };
+  const dying = isDying({ ...target, hp }) && { dying: true as const };
+  if (hp === 0) events.push({ type: "defeated", creatureId: targetId, ...burned, ...dying });
+  return { state: updateCreature(step.state, targetId, { hp, tempHp: target.tempHp - absorbed, ...burned }), events };
 }
 
 /** Hurt a creature for every harmful zone it entered along these squares. The first is where it started. */
-export function enterZones(step: Step, creatureId: string, path: Pos[]): Step {
+export function enterZones(statBlocks: StatBlocks, step: Step, creatureId: string, path: Pos[]): Step {
   const creature = getCreature(step.state, creatureId);
   const entered = path.slice(1).flatMap((pos, i) => zonesEntered(step.state, creature, path[i], pos));
-  return [...new Set(entered)].reduce((current, zone) => hurtInZone(current, zone, creatureId), step);
+  return [...new Set(entered)].reduce((current, zone) => hurtInZone(statBlocks, current, zone, creatureId), step);
 }
 
 /** For whoever is ending its turn inside a zone like Fountain of Flame. */
-export function endTurnInZones(step: Step, creatureId: string): Step {
+export function endTurnInZones(statBlocks: StatBlocks, step: Step, creatureId: string): Step {
   const creature = getCreature(step.state, creatureId);
   return step.state.zones
     .filter((zone) => zone.endTurn && zoneAffects(zone, creature) && inZone(zone, creature.pos))
-    .reduce((current, zone) => hurtInZone(current, zone, creatureId), step);
+    .reduce((current, zone) => hurtInZone(statBlocks, current, zone, creatureId), step);
 }
 
-function hurtInZone(step: Step, { id, name, damage: amount, slows }: Zone, creatureId: string): Step {
+/** An eruption goes off, hurting everyone still inside. Whoever made it is starting its turn. */
+export function erupt(statBlocks: StatBlocks, step: Step, zone: Zone): Step {
+  const start: Step = {
+    ...step, events: [...step.events, { type: "zoneErupted", creatureId: zone.sourceId!, name: zone.name, center: zone.squares[0] }],
+  };
+  return start.state.creatures
+    .filter((creature) => zoneAffects(zone, creature) && inZone(zone, creature.pos))
+    .reduce((current, { id }) => hurtInZone(statBlocks, current, zone, id), start);
+}
+
+function hurtInZone(statBlocks: StatBlocks, step: Step, { id, name, damage: amount, damageType, slows }: Zone, creatureId: string): Step {
   const { zones } = step.state;
   if (!isAlive(getCreature(step.state, creatureId)) || zones.find((zone) => zone.id === id)?.hurt.includes(creatureId)) return step;
   const marked = zones.map((zone) => (zone.id === id ? { ...zone, hurt: [...zone.hurt, creatureId] } : zone));
   const hurt = damage(
-    { state: { ...step.state, zones: marked }, events: [...step.events, { type: "zoneHurt", creatureId, name }] }, creatureId, amount,
+    statBlocks, { state: { ...step.state, zones: marked }, events: [...step.events, { type: "zoneHurt", creatureId, name }] }, creatureId, amount, 0, damageType,
   );
   return slows && isAlive(getCreature(hurt.state, creatureId)) ? addCondition(hurt, creatureId, "slowed", creatureId, "end") : hurt;
 }
 
 /** Leave a power's zone behind. */
-export function createZone(step: Step, user: Creature, power: Power, squares: Pos[]): Step {
+export function createZone(step: Step, user: Creature, power: Power, { center, squares }: { center: Pos; squares: Pos[] }): Step {
   if (!power.zone) return step;
   const { lasts, ...rules } = power.zone;
+  const erupts = lasts === "eruption";
   const zone: Zone = {
-    ...rules, id: `${power.id}-${user.id}-${step.state.round}`, name: power.name, team: user.team, squares, hurt: [],
-    until: lasts === "battle" ? null : { creatureId: user.id, when: "end", skip: 1 },
+    ...rules, id: `${power.id}-${user.id}-${step.state.round}`, name: power.name, sourceId: user.id, team: user.team, squares, hurt: [],
+    until: lasts === "battle" ? null : erupts ? { creatureId: user.id, when: "start", skip: 0 } : { creatureId: user.id, when: "end", skip: 1 },
+    ...(erupts && { erupts }),
   };
   return {
     state: { ...step.state, zones: [...step.state.zones, zone] },
-    events: [...step.events, { type: "zoneCreated", creatureId: user.id, name: power.name }],
+    events: [...step.events, { type: "zoneCreated", creatureId: user.id, name: power.name, powerId: power.id, center, erupts }],
   };
 }
 
@@ -279,21 +324,35 @@ function stepBackSquare(state: GameState, user: Creature, target: Pos): Pos | un
     .sort((a, b) => gap(b) - gap(a))[0];
 }
 
-/** The free square a push would send the target to: as directly away as possible. */
-function pushSquare(state: GameState, from: Pos, target: Pos): Pos | undefined {
-  const away = { x: target.x - from.x, y: target.y - from.y };
+/** The squares a push or pull would move the target through, ending where it stops. */
+export function forcedPath(
+  statBlocks: StatBlocks, state: GameState, from: Pos, target: Creature, squares: number, way: "away" | "towards",
+): Pos[] {
+  const path: Pos[] = [];
+  while (canBeMoved(statBlocks, target, squares - path.length)) {
+    const next = forcedSquare(state, from, path[path.length - 1] ?? target.pos, way);
+    if (!next) break;
+    path.push(next);
+  }
+  return path;
+}
+
+/** The next free square of a push or pull: as straight as possible. */
+function forcedSquare(state: GameState, from: Pos, target: Pos, way: "away" | "towards"): Pos | undefined {
+  const sign = way === "away" ? 1 : -1;
+  const line = { x: sign * (target.x - from.x), y: sign * (target.y - from.y) };
   const options: { pos: Pos; straightness: number }[] = [];
   for (const dx of [-1, 0, 1]) {
     for (const dy of [-1, 0, 1]) {
       const pos = { x: target.x + dx, y: target.y + dy };
-      if (distance(from, pos) <= distance(from, target)) continue;
+      if (sign * (distance(from, pos) - distance(from, target)) <= 0) continue;
       if (terrainAt(state.map, pos) === "wall" || !hasLineOfEffect(state.map, target, pos)) continue;
       if (dx !== 0 && dy !== 0) {
         const corner = [{ x: pos.x, y: target.y }, { x: target.x, y: pos.y }];
         if (corner.some((c) => terrainAt(state.map, c) === "wall")) continue;
       }
-      if (state.creatures.some((c) => isAlive(c) && samePos(c.pos, pos))) continue;
-      const alignment = (dx * away.x + dy * away.y) / (Math.hypot(dx, dy) * Math.hypot(away.x, away.y));
+      if (!isFree(state, pos)) continue;
+      const alignment = (dx * line.x + dy * line.y) / (Math.hypot(dx, dy) * Math.hypot(line.x, line.y));
       options.push({ pos, straightness: alignment });
     }
   }
@@ -310,7 +369,8 @@ export function addCondition(
   { untilId = sourceId, allyId }: { untilId?: string | null; allyId?: string } = {},
 ): Step {
   const { state } = step;
-  const { conditions } = getCreature(state, targetId);
+  const { conditions, object } = getCreature(state, targetId);
+  if (object) return step;
   // "End of your next turn" has to survive the end of the current turn, if it is yours.
   const skip = when === "end" && activeCreature(state).id === untilId ? 1 : 0;
   const until = untilId === null ? null : { creatureId: untilId, when, skip };

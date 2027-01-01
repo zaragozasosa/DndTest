@@ -6,7 +6,7 @@ export const goblins: StatBlock[] = [
     name: "Goblin raider",
     level: 1,
     type: "Natural humanoid (goblin)",
-    knowledge: "nature",
+    knowledge: ["nature"],
     role: "skirmisher",
     maxHp: 27,
     defenses: { ac: 15, fortitude: 13, reflex: 14, will: 12 },
@@ -30,13 +30,14 @@ export const goblins: StatBlock[] = [
     name: "Goblin runt",
     level: 1,
     type: "Natural humanoid (goblin)",
-    knowledge: "nature",
+    knowledge: ["nature"],
     role: "skirmisher",
     minion: true,
     maxHp: 1,
     defenses: { ac: 14, fortitude: 12, reflex: 13, will: 11 },
     speed: 6,
     initiativeMod: 3,
+    features: { goblinTactics: true },
     powers: [
       {
         id: "shiv",
@@ -55,13 +56,16 @@ export const goblins: StatBlock[] = [
     name: "Goblin boss",
     level: 3,
     type: "Natural humanoid (goblin)",
-    knowledge: "nature",
+    knowledge: ["nature"],
     role: "brute",
     maxHp: 40,
     defenses: { ac: 16, fortitude: 17, reflex: 14, will: 15 },
+    // His greasy furs. By the book, goblins have no weakness.
+    vulnerable: { fire: 5 },
+    perception: 14,
     speed: 6,
     initiativeMod: 2,
-    features: { leadership: { range: 5, bonus: 2 } },
+    features: { goblinTactics: true, leadership: { range: 5, bonus: 2 } },
     powers: [
       {
         id: "spiked-club",
@@ -88,12 +92,14 @@ export const goblins: StatBlock[] = [
     name: "Goblin slinger",
     level: 1,
     type: "Natural humanoid (goblin)",
-    knowledge: "nature",
+    knowledge: ["nature"],
     role: "artillery",
     maxHp: 22,
     defenses: { ac: 13, fortitude: 12, reflex: 14, will: 12 },
+    perception: 14,
     speed: 6,
     initiativeMod: 3,
+    features: { goblinTactics: true },
     powers: [
       {
         id: "sling",
@@ -101,7 +107,7 @@ export const goblins: StatBlock[] = [
         action: "standard",
         target: { type: "ranged", range: 10 },
         attack: { bonus: 7, vs: "ac" },
-        hit: [{ type: "damage", dice: "1d6", bonus: 3 }],
+        hit: [{ type: "damage", dice: "1d6", bonus: 3 }, { type: "push", squares: 1 }],
       },
       {
         id: "knife",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroes } from "../src/data/heroes";
+import { heroes } from "./testParty";
 import { heroOptions } from "../src/data/heroes/options";
 import { applyChoices, canTrain, defaultChoices, problemsWith, readChoices, skillSlots } from "../src/rules/character/choices";
 import { buildHero } from "../src/rules/character/buildHero";
@@ -11,7 +11,7 @@ describe("skills", () => {
     // The heavy shield's -2 only counts for physical skills.
     expect(heroes.fighter.statBlock.skills).toMatchObject({ athletics: 7, stealth: -1, heal: 7, bluff: -1 });
     expect(heroes.rogue.statBlock.skills).toMatchObject({ acrobatics: 11, stealth: 9, thievery: 11, bluff: 4 });
-    expect(heroes.cleric.statBlock.skills).toMatchObject({ endurance: 3, dungeoneering: 5, heal: 8 });
+    expect(heroes.cleric.statBlock.skills).toMatchObject({ endurance: 4, dungeoneering: 5, heal: 8 });
     expect(heroes.wizard.statBlock.skills).toMatchObject({ history: 11, perception: 7 });
     const twoHanded = buildHero(applyChoices(fighter, { ...defaultChoices(fighter), weapon: "Greatsword", feats: [] }));
     expect(twoHanded.statBlock.skills?.athletics).toBe(9);
