@@ -28,9 +28,14 @@ export function setupMonsterSheet(store: BattleStore): (creatureId: string) => v
       : "You don't know what this is.";
 
     const row = (name: string, value: string) => group("tr", "", element("th", name), element("td", value));
-    const defenseRows = (Object.keys(DEFENSE_NAMES) as Defense[]).map((defense) =>
-      row(DEFENSE_NAMES[defense], describeRange(knownDefense(state, block, defense))),
-    );
+    const defenseRows = (Object.keys(DEFENSE_NAMES) as Defense[]).map((defense) => {
+      const known = knownDefense(state, block, defense);
+      const line = row(DEFENSE_NAMES[defense], describeRange(known));
+      // Without this, a range looks like an odd stat.
+      const unsure = (known.min ?? known.max) !== undefined && known.min !== known.max;
+      if (unsure) line.lastElementChild!.append(" ", element("span", "(from your attacks)", "detail"));
+      return line;
+    });
     /** Only what the party has noticed, unless its check was good enough to know them all. */
     const typeRow = (name: string, amounts: Partial<Record<DamageType, number>> = {}) => {
       const known = (Object.entries(amounts) as [DamageType, number][]).filter(([type]) => knowsDamageType(state, id, type));

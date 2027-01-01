@@ -676,6 +676,11 @@ button:hover:enabled:not([aria-disabled="true"]) {
   color: var(--muted);
 }
 
+#monster-sheet td .detail {
+  font-weight: 400;
+  font-size: 13px;
+}
+
 :is(#sheet, #monster-sheet, #party) td.bloodied {
   color: var(--target);
 }
