@@ -115,7 +115,7 @@ export function effects(state: GameState, creature: Creature, more: { name: stri
   const names = creature.hiddenFrom.map((id) => getCreature(state, id).name).join(", ");
   const hidden = {
     name: "Hidden",
-    text: `From ${names}. Combat advantage against them, and they get -5 to hit you and no opportunity attacks. Until you attack, move more than 2 squares, or they can see you clearly.`,
+    text: `From ${names}. Combat advantage against them, and they get -5 to hit you and no opportunity attacks. In a thicket, they can't target you until they find you. Until you attack, move more than 2 squares, or they can see you clearly.`,
   };
   const others = names ? [hidden, ...more] : more;
   if (creature.conditions.length + others.length === 0) {

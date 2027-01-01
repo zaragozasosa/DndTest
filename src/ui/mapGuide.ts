@@ -17,7 +17,7 @@ const ENTRIES: [PictureId, string][] = [
   ["eruption", "An eruption about to go off. Leave before its creator's next turn, or it hurts you."],
   ["crystal", "Crystal. Makes the prophet harder to hit until you destroy it."],
   ["hide", "Hiding spot. Shown while the rogue moves: they could hide here from at least half of the enemies within 5 squares."],
-  ["hidden", "Hidden creature. It has combat advantage against enemies that can't see it, and they get -5 to hit it."],
+  ["hidden", "Hidden creature. It has combat advantage against enemies that can't see it, and they get -5 to hit it. In a thicket, they have to find it first."],
   ["unaware", "Enemy that can't see the hidden creature. While you choose a move, it means they could be hidden from in that square."],
   ["bones", "Bones of a fallen skeleton. It can be raised again, unless someone stands on them. Radiant damage leaves none."],
 ];

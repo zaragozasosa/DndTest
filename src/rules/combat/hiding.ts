@@ -1,7 +1,7 @@
 // Hiding: a free Stealth check right after a move, by the normal rules or the better ones of Cunning Sneak.
 import { activeCreature, getCreature, getStatBlock, hasCondition, isAlive } from "../creatures";
 import { rollDie } from "../dice";
-import { blockedCorners, distance, hasConcealment, hasLineOfEffect, wallsBetween, type ReachableSquare } from "../grid";
+import { blockedCorners, distance, hasConcealment, hasLineOfEffect, isLost, wallsBetween, type ReachableSquare } from "../grid";
 import type { Creature, GameEvent, GameState, LastMove, Pos, StatBlock, StatBlocks } from "../types";
 import { movementInProgress } from "./legal";
 import { updateCreature, type Step } from "./step";
@@ -153,11 +153,39 @@ export function hide(statBlocks: StatBlocks, state: GameState): Step {
   const total = roll + bonus;
   const from = enemies.filter((c) => total >= perceptionOf(getStatBlock(statBlocks, c.statBlockId))).map((c) => c.id);
   const hiddenFrom = [...creature.hiddenFrom, ...from];
+  // Whoever it was already hidden from still has to beat the earlier check.
+  const earlier = creature.hiddenFrom.length > 0 ? creature.hiding?.total ?? 0 : 0;
+  const hiding = from.length > 0 ? { total: Math.max(total, earlier), pos: creature.pos } : creature.hiding;
   return {
-    state: updateCreature({ ...state, rng }, creature.id, { hiddenFrom, lastMove: null, movementLeft: 0 }),
+    state: updateCreature({ ...state, rng }, creature.id, { hiddenFrom, hiding, lastMove: null, movementLeft: 0 }),
     events: [{ type: "hid", creatureId: creature.id, roll, total, from }],
   };
 }
+
+/** Enemies hidden in a thicket that this creature could look for from where it is. */
+export const searchable = (state: GameState, seeker: Creature): Creature[] =>
+  state.creatures.filter((c) => isAlive(c) && c.team !== seeker.team && isLost(state, c, seeker) && hasLineOfEffect(state.map, seeker.pos, c.pos));
+
+const foundBy = (state: GameState, hider: Creature, seekerId: string): GameState =>
+  updateCreature(state, hider.id, { hiddenFrom: hider.hiddenFrom.filter((id) => id !== seekerId) });
+
+/** Roll Perception to find a hidden enemy. It has to beat the Stealth check, and the others still can't see it. */
+export function search(statBlocks: StatBlocks, { state, events }: Step, seeker: Creature, hider: Creature): Step {
+  const { result: roll, rng } = rollDie(state.rng, 20);
+  const total = roll + perceptionOf(getStatBlock(statBlocks, seeker.statBlockId)) - 10;
+  const stealth = hider.hiding?.total ?? 0;
+  const found = total > stealth;
+  return {
+    state: found ? foundBy({ ...state, rng }, hider, seeker.id) : { ...state, rng },
+    events: [...events, { type: "searched", creatureId: seeker.id, targetId: hider.id, total, stealth, found }],
+  };
+}
+
+/** Walking into its square finds it too. */
+export const bumpInto = ({ state, events }: Step, hider: Creature, seekerId: string): Step => ({
+  state: foundBy(state, hider, seekerId),
+  events: [...events, { type: "spotted", creatureId: hider.id, by: [seekerId], because: "bumped" }],
+});
 
 /** Once an action is over: whoever attacked gives itself away, and so does whoever is now in clear view. */
 export function updateHiding(step: Step): Step {

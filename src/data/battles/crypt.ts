@@ -9,13 +9,14 @@ const minion = (number: number, x: number, y: number): Spawn => ({
  * An open hall on the left, where the heroes start with the cleric, and two tombs on the right.
  * The necromancer hides in one of them, and keeps raising the skeletons unless someone stands on
  * their bones. The long wall blocks its view, so it has to come to the middle to attack the left side.
+ * The thicket near its tomb is for a rogue with Cunning Sneak. It's too big for one Grave Ground, and the row below is free.
  */
 export const crypt: Battle = {
   id: "crypt",
   name: "Crypt",
   summary: "The cleric joins you. A necromancer keeps raising fallen skeletons, so choose who to stop first.",
   preview: { x: 9.8, y: 6.87, width: 14 },
-  // "#" wall, "~" difficult terrain, "." floor
+  // "#" wall, "~" difficult terrain, "*" fungus thicket (concealment), "." floor
   map: parseMap([
     "########################",
     "#................#.....#",
@@ -28,8 +29,8 @@ export const crypt: Battle = {
     "#....##....#..~~.......#",
     "#..........#...........#",
     "#..........#.....###.###",
-    "#.....#....##....#.....#",
-    "#................#.....#",
+    "#.....#....##****#.....#",
+    "#............****#.....#",
     "#......................#",
     "########################",
   ]),

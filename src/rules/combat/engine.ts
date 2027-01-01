@@ -10,7 +10,7 @@ import {
   actionForMove, canStandUp, legalBlasts, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, slideSquares, stepSquares,
   targetsFrom, teleportSquares,
 } from "./legal";
-import { afterMoving, hide, hideOption, startOfMove, updateHiding } from "./hiding";
+import { afterMoving, hide, hideOption, search, searchable, startOfMove, updateHiding } from "./hiding";
 import { flee, followPath } from "./movement";
 import { changePool, spendActionPoint, updateCreature, wield, type Step } from "./step";
 import { transformBloodied } from "./transform";
@@ -44,7 +44,8 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
       const movementLeft = (left || speedOf(statBlocks, creature)) - route.cost;
       const used = left > 0 ? speedOf(statBlocks, creature) - left : 0;
       const step = followPath(statBlocks, paid, creature.id, route.path, spent ?? "move", "walk", left > 0, used, decide);
-      const stopped = step.events.some((event) => event.type === "stopped" && event.creatureId === creature.id);
+      const stopped = step.events.some((event) =>
+        (event.type === "stopped" && event.creatureId === creature.id) || (event.type === "spotted" && event.because === "bumped"));
       // Being slowed on the way leaves less, or nothing.
       const slowed = speedOf(statBlocks, getCreature(step.state, creature.id)) - used - route.cost;
       const rest = stopped ? 0 : Math.max(0, Math.min(movementLeft, slowed));
@@ -99,7 +100,7 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
       }
       if (isArea(power)) {
         const blast = legalBlasts(statBlocks, state, power)
-          .filter(({ center, targets }) => targets.some((c) => c.id === targetId) && (!to || samePos(center, to)))
+          .filter(({ center, targets, guesses }) => [...targets, ...guesses].some((c) => c.id === targetId) && (!to || samePos(center, to)))
           .sort((a, b) => b.targets.length - a.targets.length)[0];
         if (!blast) return { ok: false, reason: `${creature.name} can't aim ${power.name} there` };
         let step: Step = { state: payFor(state, creature, power), events: [] };
@@ -107,6 +108,9 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
         if (!isAlive(getCreature(step.state, creature.id))) return finish(statBlocks, step);
         if (isAttack(power)) {
           step = performBlast(statBlocks, step, creature.id, power, blast.targets.map((c) => c.id), { decide, origin: blast.center });
+        }
+        if (isAttack(power) && blast.targets.length === 0) {
+          step = { ...step, events: [...step.events, { type: "hitNobody", creatureId: creature.id, powerId: power.id }] };
         }
         if (!getWinner(step.state)) step = createZone(step, creature, power, blast);
         return finish(statBlocks, applyAfterEffects(statBlocks, step, creature.id, power));
@@ -165,6 +169,12 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
     case "hide":
       if (hideOption(statBlocks, state).enemies.length === 0) return { ok: false, reason: `${creature.name} can't hide now` };
       return finish(statBlocks, hide(statBlocks, state));
+
+    case "search": {
+      const hider = searchable(state, creature).find((c) => c.id === action.targetId);
+      if (!hider || !creature.actions.minor) return { ok: false, reason: `${creature.name} can't search for that` };
+      return finish(statBlocks, search(statBlocks, { state: spend(state, creature, "minor"), events: [] }, creature, hider));
+    }
 
     case "switchWeapon": {
       const { weapon } = action;

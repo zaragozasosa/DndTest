@@ -1,9 +1,10 @@
 import { getCreature, getStatBlock, getWinner, isAlive, speedOf } from "../creatures";
-import { distance, samePos, squareCost } from "../grid";
+import { distance, isLost, samePos, squareCost } from "../grid";
 import type { Decide, GameEvent, GameState, Pos, StatBlocks } from "../types";
 import { zonesEntered } from "../zones";
 import { challenge, provoke } from "./attacks";
 import { enterZones } from "./effects";
+import { bumpInto } from "./hiding";
 import { opportunityAttackers, routesFor } from "./legal";
 import { updateCreature, type Step } from "./step";
 
@@ -55,6 +56,11 @@ export function followPath(
       if (wasStopped(statBlocks, step.state, step.events.slice(eventsBefore), moverId)) {
         return { ...step, events: [...step.events, { type: "stopped", creatureId: moverId }] };
       }
+    }
+    const inTheWay = step.state.creatures.find((c) => isAlive(c) && samePos(c.pos, pos) && isLost(step.state, c, mover));
+    if (inTheWay) {
+      logWalked();
+      return bumpInto(step, inTheWay, moverId);
     }
     step = { ...step, state: updateCreature(step.state, moverId, { pos }) };
     walked.push(pos);

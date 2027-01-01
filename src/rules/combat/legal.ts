@@ -2,7 +2,7 @@
 import {
   activeCreature, basicAttack, getStatBlock, getWinner, hasCondition, inHand, isAlive, isArea, isBones, isDying, isReady, markerOf, provokesWhenUsed, speedOf, takesUpSpace,
 } from "../creatures";
-import { distance, hasLineOfEffect, reachableSquares, samePos, terrainAt, type ReachableSquare } from "../grid";
+import { distance, hasLineOfEffect, hidingPlace, isLost, reachableSquares, samePos, terrainAt, type ReachableSquare } from "../grid";
 import type { AttackPower, Creature, GameState, Pos, Power, StatBlocks, Targeting } from "../types";
 import { zonesEntered } from "../zones";
 import { isNextTo } from "./modifiers";
@@ -76,8 +76,10 @@ export function routesFor(
 export function legalTargets(statBlocks: StatBlocks, state: GameState, power: Power): Creature[] {
   const attacker = activeCreature(state);
   if (getWinner(state) || !isReady(state, attacker, power)) return [];
-  if (power.target.type === "area") {
-    const caught = new Set(blastsFrom(statBlocks, state, attacker, attacker.pos, power).flatMap((blast) => blast.targets));
+  const blasts = blastsFrom(statBlocks, state, attacker, attacker.pos, power);
+  const guesses = blasts.flatMap((blast) => blast.guesses);
+  if (power.target.type === "area" || guesses.length > 0) {
+    const caught = new Set([...blasts.flatMap((blast) => blast.targets).filter((c) => !isLost(state, c, attacker)), ...guesses]);
     return state.creatures.filter((creature) => caught.has(creature));
   }
   if (power.charge) {
@@ -175,10 +177,12 @@ export interface Blast {
   squares: Pos[];
   /** Enemies come first. Some powers hit allies too. */
   targets: Creature[];
+  /** Enemies the attacker can't find that hid in one of these squares. They may be gone by now. */
+  guesses: Creature[];
 }
 
 /**
- * Every way to aim this blast from `from` that catches at least one enemy. A burst
+ * Every way to aim this blast from `from` that catches at least one enemy, or the place where one hid. A burst
  * is always centered on the attacker, so it has one at most. Empty for other powers.
  */
 export function blastsFrom(statBlocks: StatBlocks, state: GameState, attacker: Creature, from: Pos, power: Power): Blast[] {
@@ -191,12 +195,15 @@ export function blastsFrom(statBlocks: StatBlocks, state: GameState, attacker: C
       .filter((c) => squares.some((pos) => samePos(pos, c.pos)))
       .sort((a, b) => Number(a.team === attacker.team) - Number(b.team === attacker.team))
       .map((c) => state.creatures.find((other) => other.id === c.id)!);
-  const hitsEnemy = (blast: Blast) => blast.targets.some((c) => c.team !== attacker.team);
+  // It can still be hit by chance, but that is no reason to aim there.
+  const lost = state.creatures.filter((c) => isAlive(c) && c.team !== attacker.team && isLost(state, c, attacker));
+  const guessesIn = (squares: Pos[]) => lost.filter((c) => squares.some((pos) => samePos(pos, hidingPlace(c))));
+  const hitsEnemy = ({ targets, guesses }: Blast) => guesses.length > 0 || targets.some((c) => c.team !== attacker.team && !lost.includes(c));
 
   if (power.target.type === "area") {
     const { radius, range } = power.target;
     // Only centers close enough to an enemy to catch one.
-    const near = state.creatures.filter((c) => isAlive(c) && c.team !== attacker.team).flatMap((c) => squaresAround(c.pos, radius));
+    const near = state.creatures.filter((c) => isAlive(c) && c.team !== attacker.team).flatMap((c) => squaresAround(lost.includes(c) ? hidingPlace(c) : c.pos, radius));
     const centers = [...new Map(near.map((pos) => [`${pos.x},${pos.y}`, pos])).values()]
       .filter((pos) => distance(from, pos) <= range && terrainAt(state.map, pos) !== "wall" && hasLineOfEffect(state.map, from, pos));
     return centers
@@ -204,19 +211,21 @@ export function blastsFrom(statBlocks: StatBlocks, state: GameState, attacker: C
         // It spreads from its center, not from the attacker.
         const squares = squaresAround(center, radius)
           .filter((pos) => terrainAt(state.map, pos) !== "wall" && hasLineOfEffect(state.map, center, pos));
-        return { center, squares, targets: caughtIn(squares) };
+        return { center, squares, targets: caughtIn(squares), guesses: guessesIn(squares) };
       })
       .filter(hitsEnemy);
   }
 
   const enemies = targetsFrom(statBlocks, state, attacker, from, power);
-  if (enemies.length === 0) return [];
+  if (enemies.length === 0 && lost.length === 0) return [];
 
   const covers = (squares: Pos[]) =>
     squares.filter((pos) => terrainAt(state.map, pos) !== "wall" && hasLineOfEffect(state.map, from, pos));
   if (power.target.type === "burst") {
     const around = squaresAround(from, power.target.radius).filter((pos) => !samePos(pos, from));
-    return [{ center: from, squares: covers(around), targets: enemies }];
+    const squares = covers(around);
+    const unseen = lost.filter((c) => squares.some((pos) => samePos(pos, c.pos)));
+    return [{ center: from, squares, targets: [...enemies, ...unseen], guesses: guessesIn(squares) }].filter(hitsEnemy);
   }
   if (power.target.type !== "blast") return [];
 
@@ -225,7 +234,7 @@ export function blastsFrom(statBlocks: StatBlocks, state: GameState, attacker: C
     .filter((center) => distance(from, center) === radius + 1) // touching the attacker, but not covering them
     .map((center) => {
       const squares = covers(squaresAround(center, radius));
-      return { center, squares, targets: caughtIn(squares) };
+      return { center, squares, targets: caughtIn(squares), guesses: guessesIn(squares) };
     });
   return blasts.filter(hitsEnemy);
 }
@@ -241,7 +250,7 @@ export function legalBlasts(statBlocks: StatBlocks, state: GameState, power: Pow
   return getWinner(state) || !isReady(state, attacker, power) ? [] : blastsFrom(statBlocks, state, attacker, attacker.pos, power);
 }
 
-/** Targets this power could reach if the attacker stood at `from`. Ignores whether it is ready to use. */
+/** Targets this power could reach if the attacker stood at `from`. Not enemies it can't find. Ignores whether it is ready to use. */
 export function targetsFrom(statBlocks: StatBlocks, state: GameState, attacker: Creature, from: Pos, power: Power): Creature[] {
   if (power.target.type === "self" || power.target.type === "teleport") return [attacker];
   if (power.target.type === "fallen") {
@@ -258,13 +267,17 @@ export function targetsFrom(statBlocks: StatBlocks, state: GameState, attacker: 
     (target) =>
       (isAlive(target) || (helpsAllies && isDying(target))) &&
       (target.team === attacker.team) === helpsAllies &&
+      !isLost(state, target, attacker) &&
       (!undeadOnly || getStatBlock(statBlocks, target.statBlockId).undead === true) &&
       (target.id === attacker.id ||
         (distance(from, target.pos) <= reach && hasLineOfEffect(state.map, from, target.pos))),
   );
 }
 
-/** Enemies that get a free attack if `creature` lets its guard down at `pos`. Nobody gets one on their own turn. */
+/**
+ * Enemies that get a free attack if `creature` lets its guard down at `pos`. Nobody gets one on their own turn.
+ * Whoever it can't find in a thicket holds back, because attacking would give them away.
+ */
 export function opportunityAttackers(
   statBlocks: StatBlocks, state: GameState, creature: Creature, pos: Pos,
 ): Creature[] {
@@ -273,6 +286,7 @@ export function opportunityAttackers(
       isAlive(enemy) &&
       enemy.team !== creature.team &&
       !creature.hiddenFrom.includes(enemy.id) &&
+      !isLost(state, enemy, creature) &&
       !enemy.opportunityUsed &&
       enemy.id !== activeCreature(state).id &&
       !hasCondition(enemy, "dazed") &&

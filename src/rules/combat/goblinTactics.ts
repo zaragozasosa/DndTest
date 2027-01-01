@@ -1,7 +1,7 @@
 import { activeCreature, basicAttack, getCreature, getStatBlock, hasCondition, isAlive } from "../creatures";
 import { distance } from "../grid";
 import type { Creature, GameState, Pos, StatBlocks } from "../types";
-import { challengerOf, shiftSquares } from "./legal";
+import { challengerOf, isFree, shiftSquares } from "./legal";
 import { flankingPartner, isNextTo } from "./modifiers";
 import { updateCreature, type Step } from "./step";
 
@@ -44,7 +44,7 @@ function bestShift(statBlocks: StatBlocks, state: GameState, goblin: Creature): 
   };
   const here = rate(goblin.pos);
   const [best] = shiftSquares(state, goblin)
-    .filter(({ hazards }) => hazards.length === 0)
+    .filter(({ pos, hazards }) => hazards.length === 0 && isFree(state, pos))
     .map(({ pos }) => rate(pos))
     .sort((a, b) => a.threats - b.threats || b.flanks - a.flanks || a.flanked - b.flanked || a.distance - b.distance);
   if (!best) return null;

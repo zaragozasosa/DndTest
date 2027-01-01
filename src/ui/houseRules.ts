@@ -8,7 +8,7 @@ const RULES: [title: string, text: string][] = [
   ["Daily powers and action points", "The whole party shares one of each per fight."],
   ["Healing surges", "Not counted. Only the healing powers themselves run out."],
   ["Knowledge checks", "Rolled automatically at the start of the fight. Right-click an enemy, or hold it on a phone, to see what you found out."],
-  ["Hiding", "Stealth is rolled against a fixed number, and enemies always know which square you are in."],
+  ["Hiding", "Only the rogue can hide. Enemies only search for you in thickets: behind a wall, they know which square you are in. Moving more than 2 squares gives you away, but you can try to hide again."],
   ["Switching weapons", "Takes a single minor action."],
   ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you."],
   ["Charge", "Only for the fighter, the rogue and the cleric. Enemies don't charge."],

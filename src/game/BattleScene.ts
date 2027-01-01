@@ -410,6 +410,10 @@ export class BattleScene extends Phaser.Scene {
         this.floatText(event.creatureId, "Transforms!");
         this.time.delayedCall(3 * attackPause(), () => this.playNext());
         return;
+      case "searched":
+        this.floatText(event.creatureId, event.found ? "Found!" : "Where...?");
+        this.time.delayedCall(attackPause(), () => this.playNext());
+        return;
       case "stopped":
         this.floatText(event.creatureId, "Stopped");
         this.time.delayedCall(attackPause(), () => this.playNext());

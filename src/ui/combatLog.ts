@@ -104,7 +104,12 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
         ? line`${name} tries to hide (Stealth): ${check}. ${bold("Hidden")} from ${fooled}.`
         : line`${name} tries to hide (Stealth): ${check}. Nobody is fooled.`;
     }
+    case "searched":
+      return line`${name} searches for ${who(event.targetId)} (Perception): ${String(event.total)} vs Stealth ${String(event.stealth)}. ${event.found ? bold("Found") : "Finds nothing"}.`;
+    case "hitNobody":
+      return line`${name} attacks the place where someone hid (${getStatBlock(store.statBlocks, creature.statBlockId).powers.find((p) => p.id === event.powerId)!.name}), but hits nobody.`;
     case "spotted":
+      if (event.because === "bumped") return line`${listed(event.by.map((id) => line`${who(id)}`))} bumps into ${name}, and ${bold("finds")} them.`;
       if (event.because) return line`${name} is no longer hidden after ${event.because === "attacked" ? "attacking" : "moving more than 2 squares"}.`;
       return line`${listed(event.by.map((id) => line`${who(id)}`))} can see ${name} again.`;
     case "weaponSwitched":

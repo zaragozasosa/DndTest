@@ -17,6 +17,16 @@ export function terrainAt(map: GameMap, pos: Pos): Terrain {
 /** Only the creature's own square matters, not the ones an attack passes through. */
 export const hasConcealment = (map: GameMap, pos: Pos): boolean => terrainAt(map, pos) === "thicket";
 
+/**
+ * Hidden in a thicket, where even someone next to it can't see it. The seeker can't target it, and only
+ * knows where it hid. Behind a wall there is no need to search: a few steps are enough to see it.
+ */
+export const isLost = ({ map }: GameState, hider: Creature, seeker: Creature): boolean =>
+  hider.hiddenFrom.includes(seeker.id) && hasConcealment(map, hider.pos);
+
+/** Where it was last seen, for whoever it is hidden from. */
+export const hidingPlace = ({ hiding, pos }: Creature): Pos => hiding?.pos ?? pos;
+
 /** Build a map from text rows: "#" wall, "~" difficult terrain, "*" thicket, "." floor. */
 export function parseMap(rows: string[]): GameMap {
   const width = rows[0]?.length ?? 0;
@@ -117,6 +127,7 @@ const STEPS: Pos[] = [
 /**
  * Every square the creature could end on when moving up to `speed` squares.
  * Paths avoid free attacks and harmful zones where possible, then are as short as possible.
+ * Enemies it can't find don't block the way, because it doesn't know they are there.
  * `threatsAt` gives the ids of enemies that punish leaving a square. With `closerTo`, every step has to get closer to it.
  */
 export function reachableSquares(
@@ -127,7 +138,7 @@ export function reachableSquares(
   const keyOf = (pos: Pos) => pos.y * map.width + pos.x;
   const occupants = new Map(
     state.creatures
-      .filter((c) => c.id !== mover.id && takesUpSpace(c))
+      .filter((c) => c.id !== mover.id && takesUpSpace(c) && !isLost(state, c, mover))
       .sort((a, b) => Number(isAlive(a)) - Number(isAlive(b))) // in a shared square, whoever stands counts
       .map((c) => [keyOf(c.pos), c]),
   );

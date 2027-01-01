@@ -338,6 +338,8 @@ export interface Creature extends Spawn {
   lastMove: LastMove | null;
   /** Ids of enemies that can't see it. */
   hiddenFrom: string[];
+  /** Its last Stealth check that worked, and where: all that whoever searches for it has to go on. */
+  hiding: { total: number; pos: Pos } | null;
   /** Each creature gets one opportunity attack per turn, anyone's turn. */
   opportunityUsed: boolean;
   /** Immediate actions, such as Combat Challenge, come back at the start of your own turn. */
@@ -464,6 +466,8 @@ export type Action =
   | { type: "spendActionPoint"; creatureId: string }
   /** Try to hide, right after moving. Takes no action, but gives up any squares left. */
   | { type: "hide"; creatureId: string }
+  /** Look for an enemy that is hidden in a thicket, with a minor action. */
+  | { type: "search"; creatureId: string; targetId: string }
   /** Put one weapon away and take out another, with a minor action. */
   | { type: "switchWeapon"; creatureId: string; weapon: string }
   | { type: "endTurn"; creatureId: string };
@@ -548,7 +552,11 @@ export type GameEvent =
   /** A Stealth check. Nobody in `from` can see it now. */
   | { type: "hid"; creatureId: string; roll: number; total: number; from: string[] }
   /** These enemies can see it again. `because` is what it did to give itself away, if anything. */
-  | { type: "spotted"; creatureId: string; by: string[]; because?: "attacked" | "moved" }
+  | { type: "spotted"; creatureId: string; by: string[]; because?: "attacked" | "moved" | "bumped" }
+  /** creatureId's Perception check to find targetId. */
+  | { type: "searched"; creatureId: string; targetId: string; total: number; stealth: number; found: boolean }
+  /** An area attack where someone hid, and nobody was there. */
+  | { type: "hitNobody"; creatureId: string; powerId: string }
   | { type: "weaponSwitched"; creatureId: string; weapon: string }
   /** burned means it left no bones, although it usually does. dying means it can still be saved. */
   | { type: "defeated"; creatureId: string; burned?: true; dying?: true }

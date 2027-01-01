@@ -6,9 +6,10 @@ import {
 import { averageDice, maxDice } from "./dice";
 import { attackOutcome } from "./combat/attacks";
 import { cleaveTarget, forcedPath } from "./combat/effects";
-import { blastsFrom, challengerOf, legalNewMoves, legalShifts, legalTargets, opportunityAttackers, routesFor, stepSquares, targetsFrom } from "./combat/legal";
+import { searchable } from "./combat/hiding";
+import { blastsFrom, challengerOf, legalNewMoves, legalShifts, legalTargets, opportunityAttackers, routesFor, stepSquares, targetsFrom, type Blast } from "./combat/legal";
 import { spendActionPoint, updateCreature, wield } from "./combat/step";
-import { distance, hasConcealment, samePos } from "./grid";
+import { distance, hasConcealment, hidingPlace, isLost, samePos } from "./grid";
 import { inZone, zoneAffects, zonesEntered } from "./zones";
 import type { Action, Advantage, AttackKind, AttackPower, Creature, Dice, GameState, Pos, StatBlocks, Zone } from "./types";
 
@@ -28,6 +29,8 @@ const HEAL_BONUS = 0.25;
 const ALLY_PENALTY = 1.5;
 /** How many squares out of its way a creature goes to avoid a harmful zone. */
 const ZONE_DETOUR = 10;
+/** What an area attack where someone hid is worth, compared to one on someone in plain view. */
+const GUESS_VALUE = 0.5;
 /** How much better an attack has to be to switch weapons for it. */
 const SWITCH_PENALTY = 0.05;
 
@@ -97,6 +100,9 @@ function planAction(statBlocks: StatBlocks, state: GameState): Action {
     return { type: "endTurn", creatureId };
   }
 
+  const lost = worthFinding(statBlocks, state, creature);
+  if (lost) return { type: "search", creatureId, targetId: lost.id };
+
   const eruption = bestEruption(statBlocks, state, creature);
   if (eruption) return { type: "usePower", creatureId, ...eruption };
 
@@ -119,6 +125,26 @@ function planAction(statBlocks: StatBlocks, state: GameState): Action {
   const to = approach(statBlocks, state, creature);
   return to ? { type: "move", creatureId, to } : { type: "endTurn", creatureId };
 }
+
+/**
+ * Someone hidden in a thicket that it could attack this turn, if it found them. A dazed creature has better things
+ * to do. It goes by where they hid, because it doesn't know if they are still there.
+ */
+function worthFinding(statBlocks: StatBlocks, state: GameState, creature: Creature): Creature | undefined {
+  if (!creature.actions.minor || hasCondition(creature, "dazed")) return undefined;
+  return searchable(state, creature).find((hider) => {
+    const found = updateCreature(state, hider.id, { pos: hidingPlace(hider), hiddenFrom: [] });
+    const spots = [creature.pos, ...(creature.actions.move ? legalNewMoves(statBlocks, found).map(({ pos }) => pos) : [])];
+    return readyAttacks(statBlocks, found, creature).some((power) =>
+      spots.some((pos) => targetsFrom(statBlocks, found, creature, pos, power).some(({ id }) => id === hider.id)));
+  });
+}
+
+/** Who it means to hit with a blast: enemies it can see, allies in the way, and guesses, taken to be where they hid. */
+const aimedAt = (state: GameState, creature: Creature, { targets, guesses }: Blast): Creature[] => [
+  ...targets.filter((c) => !isLost(state, c, creature)),
+  ...guesses.map((c) => ({ ...c, pos: hidingPlace(c) })),
+];
 
 /** With nobody in reach, run at whoever it would hurt the most, by the safest way. */
 function bestCharge(
@@ -157,7 +183,10 @@ function bestEruption(
   if (opportunityAttackers(statBlocks, state, creature, creature.pos).length > 0) return undefined;
   for (const power of getStatBlock(statBlocks, creature.statBlockId).powers) {
     if (power.zone?.lasts !== "eruption" || !isReady(state, creature, power)) continue;
-    const blast = blastsFrom(statBlocks, state, creature, creature.pos, power).sort((a, b) => b.targets.length - a.targets.length)[0];
+    const value = (targets: Creature[]) => targets.reduce((sum, c) => sum + (isLost(state, c, creature) ? GUESS_VALUE : 1), 0);
+    const blast = blastsFrom(statBlocks, state, creature, creature.pos, power)
+      .map((option) => ({ center: option.center, targets: aimedAt(state, creature, option) }))
+      .sort((a, b) => value(b.targets) - value(a.targets))[0];
     if (blast) return { powerId: power.id, targetId: blast.targets[0].id, to: blast.center };
   }
   return undefined;
@@ -223,7 +252,7 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
       // Distant areas reach far enough already, and there are too many ways to aim them.
       if (power.target.type === "area" && how !== "stay") continue;
       const options: { targets: Creature[]; center?: Pos }[] = isArea(power)
-        ? blastsFrom(statBlocks, state, creature, pos, power)
+        ? blastsFrom(statBlocks, state, creature, pos, power).map((blast) => ({ center: blast.center, targets: aimedAt(state, creature, blast) }))
         : targetsFrom(statBlocks, state, creature, pos, power).map((target) => ({ targets: [target] }));
       if (options.length === 0) continue;
 
@@ -259,7 +288,7 @@ function bestAttack(statBlocks: StatBlocks, state: GameState, creature: Creature
         const challengeRisk = ignored ? riskFrom(challenger, "challenge") : 0;
         const gain = targets.reduce(
           (sum, target) =>
-            sum + (target.team === creature.team ? -ALLY_PENALTY : 1) * worth(target, center),
+            sum + (target.team === creature.team ? -ALLY_PENALTY : isLost(state, target, creature) ? GUESS_VALUE : 1) * worth(target, center),
           power.effect ? HEAL_BONUS * bloodiedFriends(statBlocks, state, creature) : 0,
         );
         const hidden = hasConcealment(state.map, pos) ? CONCEALMENT_BONUS : 0;
@@ -366,16 +395,20 @@ function approach(statBlocks: StatBlocks, state: GameState, creature: Creature):
   const powers = readyAttacks(statBlocks, state, creature);
   const moves = legalNewMoves(statBlocks, state);
 
-  // Follow the shortest route to a square it could attack from, as far as it can get this move.
+  const enemies = state.creatures.filter((other) => isAlive(other) && other.team !== creature.team);
+  /** Where it thinks they are. */
+  const placeOf = (enemy: Creature) => (isLost(state, enemy, creature) ? hidingPlace(enemy) : enemy.pos);
+  const hidingPlaces = enemies.filter((enemy) => isLost(state, enemy, creature)).map(hidingPlace);
+
+  // Follow the shortest route to a square it could attack from, or where someone hid, as far as it can get this move.
   const goal = routesFor(statBlocks, state, creature, Infinity)
     .sort((a, b) => a.cost - b.cost + ZONE_DETOUR * (a.hazards.length - b.hazards.length))
-    .find(({ pos }) => powers.some((power) => targetsFrom(statBlocks, state, creature, pos, power).length > 0));
+    .find(({ pos }) => hidingPlaces.some((place) => samePos(place, pos)) || powers.some((power) => targetsFrom(statBlocks, state, creature, pos, power).length > 0));
   const step = goal?.path.findLast((pos) => moves.some((move) => samePos(move.pos, pos)));
   if (step) return step;
 
   // Every route is blocked, so just get closer if possible.
-  const enemies = state.creatures.filter((other) => isAlive(other) && other.team !== creature.team);
-  const gap = (pos: Pos) => Math.min(...enemies.map((enemy) => distance(enemy.pos, pos)));
+  const gap = (pos: Pos) => Math.min(...enemies.map((enemy) => distance(placeOf(enemy), pos)));
   const closest = moves.sort((a, b) => gap(a.pos) - gap(b.pos) || a.cost - b.cost)[0];
   return closest && gap(closest.pos) < gap(creature.pos) ? closest.pos : null;
 }

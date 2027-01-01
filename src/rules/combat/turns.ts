@@ -38,6 +38,7 @@ export function startBattle(statBlocks: StatBlocks, map: GameMap, spawns: Spawn[
       movementLeft: 0,
       lastMove: null,
       hiddenFrom: [],
+      hiding: null,
       opportunityUsed: false,
       immediateUsed: false,
       sneakAttackUsed: false,

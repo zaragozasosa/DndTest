@@ -102,7 +102,11 @@ remembers the choices in `localStorage`, but not battles.
   While choosing a move, a crossed-out eye marks the squares that could hide them from at least half of the enemies within 5 squares.
   A hidden hero has a dashed outline, and the enemies that can't see them have a crossed-out eye.
   They hide from each enemy separately, with one Stealth roll against 12, or 14 for
-  sharp-eyed monsters (`perception`, our own numbers). Enemies still know which square the hero is in, and don't search for them (our own simplification)
+  sharp-eyed monsters (`perception`, our own numbers).
+  Behind a wall, enemies still know which square the hero is in, and just walk around it (our own simplification). In a thicket they
+  can't target the hero. Each one that could attack them this turn rolls Perception against that Stealth roll, with a minor action. If it finds
+  nothing, it attacks someone else, uses an area attack where the hero hid, or walks there. Walking into the hero finds them too.
+  Meanwhile the hero makes no opportunity attacks against whoever can't find them, because that would give them away
 - Goblin Tactics: a goblin shifts 1 square when a melee attack misses it, to get away or to flank, once per round
 - The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the weaknesses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
   defenses until it's destroyed (crystals are spawned with `object: true`). His eruptions go off at the start of his next turn, and once
