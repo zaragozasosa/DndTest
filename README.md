@@ -112,7 +112,7 @@ remembers the choices in `localStorage`, but not battles.
 - Minions, which go down on any hit
 - Four battles: an ambush by cultists, a goblin boss who gives nearby goblins +2 to hit, a crypt where a necromancer raises skeletons,
   and the prophet's ritual. An older one, the kobold lair, is still in `src/data/battles`, but not in the game
-- Character sheet (view only): right-click a token on the map, click a name in the turn order, or press C
+- Character sheet (view only): right-click a token on the map (or hold it on a touch screen), click a name in the turn order, or press C
 - The fighter: Combat Challenge (marking), Combat Superiority, Cleave, Tide of Iron, Steel Serpent Strike
 - Combat advantage (+2 to hit) from flanking, dazed targets and First Strike, for both sides
 - The rogue, a halfling: Sneak Attack, First Strike, Artful Dodger or Cunning Sneak, and Weapon Talent or Sharpshooter Talent (both chosen on the party screen), Sly Flourish, Deft Strike, Dazing Strike

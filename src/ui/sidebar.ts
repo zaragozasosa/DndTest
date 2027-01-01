@@ -421,7 +421,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     }
     if (controller === "player" && selection === null && state.slides.length === 0 && !canStandUp(activeCreature(state)) &&
       legalMoves(store.statBlocks, state).some(({ provokes }) => provokes.length === 0)) {
-      return "Tap a square to move, or choose an action. Hold an action for details.";
+      return "Tap a square to move, or choose an action. Hold an action or a creature for details.";
     }
     return hint().replace(/ Esc (cancels|leaves it there)\./g, "").replace(/\bClick\b/g, "Tap");
   };

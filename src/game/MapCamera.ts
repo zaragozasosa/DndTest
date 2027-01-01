@@ -1,5 +1,6 @@
 import type * as Phaser from "phaser";
 import { byId, isPhone } from "../ui/dom";
+import { HOLD_MS } from "../ui/powerCard";
 import { centerToShow, fillZoom, fitZoom, limitView, screenToMap, zoomAt, type Point, type Size, type View } from "./viewport";
 
 const BUTTON_ZOOM = 1.3;
@@ -17,6 +18,8 @@ const ARROWS: Record<string, Point> = {
 /** These use the arrow keys themselves. */
 const USES_ARROWS = "select, input, #log, dialog, dialog *";
 
+const isFar = (from: Point, to: Point): boolean => Math.hypot(to.x - from.x, to.y - from.y) > DRAG_DISTANCE * window.devicePixelRatio;
+
 /** Zooms and moves the map: mouse wheel, dragging, arrow keys, buttons, and gliding to the action. */
 export class MapCamera {
   private view: View;
@@ -30,13 +33,14 @@ export class MapCamera {
   private glide: { tween: Phaser.Tweens.Tween; done: () => void } | null = null;
 
   /**
-   * `tile` is the size of a square. `click`, `rightClick` and `hover` get a point on the map, and
+   * `tile` is the size of a square. `click`, `rightClick` and `hover` get a point on the map.
+   * `rightClick` is also for holding a finger there, and says if there was something to open.
    * `zoom` runs whenever the zoom changes. `start` is what to look at if the whole map doesn't fit.
    */
   constructor(
     private scene: Phaser.Scene, map: Size, private tile: number, start: Point,
     private on: {
-      click: (point: Point, touch: boolean) => void; rightClick: (point: Point) => void; hover: (point: Point) => void; zoom: (zoom: number) => void;
+      click: (point: Point, touch: boolean) => void; rightClick: (point: Point) => boolean; hover: (point: Point) => void; zoom: (zoom: number) => void;
     },
   ) {
     const { width, height } = scene.scale;
@@ -58,9 +62,13 @@ export class MapCamera {
 
     const { input } = scene;
     input.addPointer(1); // for the second finger
-    input.on("pointerdown", ({ x, y, button }: Phaser.Input.Pointer) => {
+    input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      const { x, y, button, wasTouch } = pointer;
       if (input.pointer1.isDown && input.pointer2.isDown) this.press = null;
-      else if (button === 0) this.press = { start: { x, y }, last: { x, y }, dragging: false };
+      else if (button === 0) {
+        this.press = { start: { x, y }, last: { x, y }, dragging: false };
+        if (wasTouch) this.waitForHold(pointer, this.press);
+      }
     });
     input.on("pointermove", (pointer: Phaser.Input.Pointer) => this.onMove(pointer));
     input.on("pointerup", ({ x, y, button, wasTouch }: Phaser.Input.Pointer) => {
@@ -99,6 +107,15 @@ export class MapCamera {
       this.stopGlide();
       this.moveBy(arrow.x * this.tile, arrow.y * this.tile);
     });
+  }
+
+  /** Phaser stops the browser from noticing a long press on the map, so this does it instead. */
+  private waitForHold(pointer: Phaser.Input.Pointer, press: NonNullable<MapCamera["press"]>): void {
+    window.setTimeout(() => {
+      const still = this.press === press && !press.dragging && pointer.isDown && !isFar(press.start, pointer);
+      // Letting go shouldn't also count as a tap, unless there was nothing to open.
+      if (still && this.on.rightClick(this.toMap(press.start))) this.press = null;
+    }, HOLD_MS);
   }
 
   /** The point of the map under a point of the screen. */
@@ -168,7 +185,7 @@ export class MapCamera {
     this.pinch = null;
     const { press } = this;
     if (!press) return wasTouch ? undefined : this.on.hover(this.toMap({ x, y }));
-    const far = Math.hypot(x - press.start.x, y - press.start.y) > DRAG_DISTANCE * window.devicePixelRatio;
+    const far = isFar(press.start, { x, y });
     // With the whole map showing there is nowhere to drag it, so it is still a click.
     if (!press.dragging && far && !this.fitted) {
       press.dragging = true;

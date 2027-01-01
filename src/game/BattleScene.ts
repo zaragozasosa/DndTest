@@ -214,10 +214,11 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Open the sheet of whoever is there. Goes by the tokens, since the state is ahead of them during a move. */
-  private onRightClick(square: Pos): void {
+  /** Open the sheet of whoever is there, if anyone. Goes by the tokens, since the state is ahead of them during a move. */
+  private onRightClick(square: Pos): boolean {
     const found = [...this.tokens].find(([, { container }]) => container.visible && samePos(squareAt(container), square));
     if (found) this.openSheet(found[0]);
+    return found !== undefined;
   }
 
   private showLabel(square?: Pos): void {

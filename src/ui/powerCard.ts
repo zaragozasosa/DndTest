@@ -72,7 +72,8 @@ export function setupPowerCard(): (card: Card) => void {
   };
 }
 
-const HOLD_MS = 450;
+/** How long to hold something on a touch screen to see its details. */
+export const HOLD_MS = 450;
 /** How far a finger can wander and still be holding. */
 const HOLD_DISTANCE = 10;
 
