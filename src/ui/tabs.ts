@@ -11,16 +11,25 @@ export function setupTabs(store: BattleStore): void {
   const open = (tab: Tab) => {
     document.body.dataset.tab = tab;
     for (const [id, button] of buttons) button.setAttribute("aria-pressed", String(id === tab));
+    if (tab === "order") showTurn();
     if (tab !== "log") return;
     buttons.get("log")!.classList.remove("news");
     const log = byId("log");
     log.scrollTop = log.scrollHeight;
+  };
+  /** Scroll the turn order to whoever is acting, with whoever acted just before above them. */
+  const showTurn = () => {
+    const current = document.querySelector<HTMLElement>("#turn-order [aria-current]");
+    if (!current) return;
+    const order = byId("order");
+    order.scrollTop += current.getBoundingClientRect().top - order.getBoundingClientRect().top - current.offsetHeight - 5;
   };
   for (const [tab, button] of buttons) button.addEventListener("click", () => open(tab));
 
   store.subscribe((events) => {
     if (events.length === 0) return;
     if (document.body.dataset.tab !== "log") buttons.get("log")!.classList.add("news");
+    if (events.some(({ type }) => type === "turnStarted")) showTurn();
     if (getWinner(store.state)) open("log");
   });
   open("actions");

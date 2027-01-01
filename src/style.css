@@ -420,6 +420,11 @@ button:hover:enabled:not([aria-disabled="true"]) {
   border-top: 1px solid #3d4350;
 }
 
+/* Only a box of its own on phones, where it scrolls. */
+#order {
+  display: contents;
+}
+
 #open-tutorial {
   margin-top: auto;
   padding: 3px 6px;
@@ -979,8 +984,8 @@ body.choosing > :not(#tutorial, #party) {
     grid-area: strip;
     align-items: center;
     /* Four lines, so nothing moves when the text changes. */
-    height: 80px;
-    padding: 3px 12px;
+    height: 68px;
+    padding: 2px 12px;
     border-bottom: 1px solid #3d4350;
   }
 
@@ -991,8 +996,8 @@ body.choosing > :not(#tutorial, #party) {
     max-height: 100%;
     padding: 0;
     overflow-y: auto;
-    font-size: 14px;
-    line-height: 1.3;
+    font-size: 13px;
+    line-height: 1.2;
     white-space: pre-line;
     pointer-events: auto;
   }
@@ -1019,7 +1024,7 @@ body.choosing > :not(#tutorial, #party) {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 4px 12px 2px;
     white-space: nowrap;
   }
 
@@ -1052,7 +1057,7 @@ body.choosing > :not(#tutorial, #party) {
 
   #tabs button {
     flex: 1;
-    height: 40px;
+    height: 36px;
     padding: 0;
     border: 0;
     border-bottom: 4px solid transparent;
@@ -1073,17 +1078,21 @@ body.choosing > :not(#tutorial, #party) {
   }
 
   body:not([data-tab="actions"]) #powers,
-  body:not([data-tab="order"]) :is(#turn-order, #open-tutorial),
+  body:not([data-tab="order"]) #order,
   body:not([data-tab="log"]) #log-panel {
     display: none;
   }
 
+  #order {
+    display: block;
+  }
+
   #powers,
-  #turn-order,
+  #order,
   #log-panel {
     grid-area: main;
     min-height: 0;
-    padding: 8px 12px;
+    padding: 5px 12px;
     overflow-y: auto;
   }
 
@@ -1093,10 +1102,9 @@ body.choosing > :not(#tutorial, #party) {
   }
 
   #open-tutorial {
-    grid-area: more;
-    margin: 4px 12px 0;
-    padding: 4px;
-    font-size: 14px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 6px;
   }
 
   #powers {
@@ -1127,7 +1135,7 @@ body.choosing > :not(#tutorial, #party) {
 
   #side-button {
     grid-area: side;
-    padding: 7px 0 9px 12px;
+    padding: 5px 0 7px 12px;
   }
 
   #side-button button,
@@ -1150,7 +1158,7 @@ body.choosing > :not(#tutorial, #party) {
   #new-battle {
     grid-area: end;
     min-height: 44px;
-    margin: 7px 12px 9px;
+    margin: 5px 12px 7px;
   }
 
   /* Stays during the enemy's turn, so nothing jumps around. */
