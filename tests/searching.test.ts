@@ -6,7 +6,7 @@ import { searchable } from "../src/rules/combat/hiding";
 import { legalTargets, opportunityAttackers } from "../src/rules/combat/legal";
 import { activeCreature, getCreature, getStatBlock } from "../src/rules/creatures";
 import { terrainAt } from "../src/rules/grid";
-import type { GameEvent, GameState, Pos } from "../src/rules/types";
+import type { GameEvent, GameState, Offer, Pos } from "../src/rules/types";
 import { act, battle, go, patch, until, use } from "./testBattle";
 import { statBlocks } from "./testParty";
 
@@ -58,10 +58,39 @@ describe("A rogue hidden in a thicket", () => {
     expect(applyAction(statBlocks, missed.state, search).ok).toBe(false);
   });
 
-  it("doesn't give itself away with an opportunity attack", () => {
+  it("chooses whether to make an opportunity attack, once per turn", () => {
     const brute = getCreature(close, "brute");
-    expect(opportunityAttackers(statBlocks, close, brute, brute.pos)).toEqual([]);
-    expect(opportunityAttackers(statBlocks, patch(close, "rogue", { hiddenFrom: [] }), brute, brute.pos)).toHaveLength(1);
+    expect(opportunityAttackers(statBlocks, close, brute, brute.pos)).toEqual([]); // the brute doesn't know
+    // Past the rogue, leaving more than one square next to it.
+    const walk = (state: GameState, answer: boolean) => {
+      const offers: Offer[] = [];
+      const result = applyAction(statBlocks, state, go("brute", 3, 6), (offer) => { offers.push(offer); return offer.type === "opportunity" && answer; });
+      if (!result.ok) throw new Error(result.reason);
+      return { ...result, offers };
+    };
+    const quiet = walk(close, false);
+    expect(quiet.offers).toEqual([{ type: "opportunity", creatureId: "rogue", targetId: "brute", powerId: expect.any(String) }]);
+    expect(quiet.events.map(({ type }) => type)).toEqual(["moved"]);
+    expect(getCreature(quiet.state, "rogue").hiddenFrom).toEqual(["brute"]);
+    const loud = walk(close, true);
+    expect(loud.events).toContainEqual(expect.objectContaining({ type: "attackRolled", creatureId: "rogue", kind: "opportunity", advantage: "hidden" }));
+    expect(getCreature(loud.state, "rogue").hiddenFrom).toEqual([]);
+    // Nobody asks a rogue who isn't hidden.
+    const seen = walk(patch(close, "rogue", { hiddenFrom: [] }), false);
+    expect(seen.offers.filter(({ type }) => type === "opportunity")).toEqual([]);
+    expect(seen.events.some(({ type }) => type === "attackRolled")).toBe(true);
+  });
+
+  it("can use Sneak Attack for that, and again on its own turn", () => {
+    for (let rng = 0; rng < 200; rng++) {
+      const result = applyAction(statBlocks, { ...close, rng }, go("brute", 3, 6), () => true);
+      if (!result.ok || !result.events.some((e) => e.type === "damaged" && e.sneakAttack > 0)) continue;
+      expect(getCreature(result.state, "rogue").sneakAttackUsed).toBe(true);
+      const next = act(result.state, { type: "endTurn", creatureId: "brute" }).state;
+      expect(activeCreature(next)).toMatchObject({ id: "rogue", sneakAttackUsed: false });
+      return;
+    }
+    throw new Error("It never hit");
   });
 
   it("is found by whoever walks into it, which ends their move", () => {

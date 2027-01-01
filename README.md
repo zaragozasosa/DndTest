@@ -43,7 +43,7 @@ its stat block.
   write a stat block there and a spawn in one of the battles.
 - **Battles** in `src/data/battles/` are a map and a list of who starts where. Add new
   ones to the list in `index.ts`, in the order they are played.
-- **Heroes** in `src/data/heroes/` list only choices: abilities, race, class, gear, feats
+- **Heroes** in `src/data/heroes/` list only choices: abilities, race, background, class, gear, feats
   and powers. `buildHero` works out the numbers and where each one comes from, which is
   what the character sheet shows.
 
@@ -88,7 +88,8 @@ remembers the choices in `localStorage`, but not battles.
 - Heroes hold one weapon at a time, and switching takes a minor action. With a ranged weapon out they can't make
   opportunity attacks or help flank. By the book, a swap costs more, and they could still punch
 - Monster knowledge: when a battle starts, every hero rolls once for each kind of monster, and the best
-  roll counts. A monster can allow several skills, and each hero uses their best one. 15 tells you what it is, 20 its powers, and 25 its weaknesses and resistances. A natural 20 tells you all of that (our own rule). No check gives its defenses. You also
+  roll counts. A monster can allow several skills, and each hero uses their best one. 15 tells you what it is, 20 its powers, and 25 its weaknesses and resistances. A natural 20 tells you all of that (our own rule). No check gives its defenses.
+  Each hero has a fixed background (`src/data/backgrounds.ts`) that helps with a skill. The fighter's rerolls Nature checks below 15 by itself. You also
   learn powers when they are used, and your hits and misses narrow its defenses down ("12 to 14"). Click a monster in the turn order to see it all.
   Without the 20, a power you have seen only shows its range, damage type and effects. Attack bonuses and
   HP are never shown, only whether they are bloodied. The code is in `src/rules/knowledge.ts`
@@ -101,12 +102,12 @@ remembers the choices in `localStorage`, but not battles.
   The button comes first when it can be used, and otherwise says what is missing.
   While choosing a move, a crossed-out eye marks the squares that could hide them from at least half of the enemies within 5 squares.
   A hidden hero has a dashed outline, and the enemies that can't see them have a crossed-out eye.
-  They hide from each enemy separately, with one Stealth roll against 12, or 14 for
+  They hide from each enemy separately, with one Stealth roll against 13, or 14 for
   sharp-eyed monsters (`perception`, our own numbers).
   Behind a wall, enemies still know which square the hero is in, and just walk around it (our own simplification). In a thicket they
   can't target the hero. Each one that could attack them this turn rolls Perception against that Stealth roll, with a minor action. If it finds
   nothing, it attacks someone else, uses an area attack where the hero hid, or walks there. Walking into the hero finds them too.
-  Meanwhile the hero makes no opportunity attacks against whoever can't find them, because that would give them away
+  A hidden hero gets to choose whether to make an opportunity attack, once per turn, because it gives them away
 - Goblin Tactics: a goblin shifts 1 square when a melee attack misses it, to get away or to flank, once per round
 - The prophet's ritual, the last fight. A check with Arcana or Dungeoneering can also give you the weaknesses of its crystals. The prophet is an elite, with two standard actions per turn. Each crystal adds +2 to his
   defenses until it's destroyed (crystals are spawned with `object: true`). His eruptions go off at the start of his next turn, and once

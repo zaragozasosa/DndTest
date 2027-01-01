@@ -10,7 +10,7 @@ const RULES: [title: string, text: string][] = [
   ["Knowledge checks", "Rolled automatically at the start of the fight. Right-click an enemy, or hold it on a phone, to see what you found out."],
   ["Hiding", "Only the rogue can hide. Enemies only search for you in thickets: behind a wall, they know which square you are in. Moving more than 2 squares gives you away, but you can try to hide again."],
   ["Switching weapons", "Takes a single minor action."],
-  ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you."],
+  ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you. Only a hidden rogue gets to choose whether to make an opportunity attack."],
   ["Charge", "Only for the fighter, the rogue and the cleric. Enemies don't charge."],
   ["Dying", "HP stops at 0, and enemies leave dying heroes alone."],
   ["Not in the game", "Saving throws, long range, bull rush, grab, aid another, total defense, delay and ready."],

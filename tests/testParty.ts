@@ -28,7 +28,7 @@ export const testChoices: Record<string, HeroChoices> = {
   },
 };
 
-const make = (id: string) => applyChoices(heroOptions[id], testChoices[id]);
+const make = (id: string) => ({ ...applyChoices(heroOptions[id], testChoices[id]), background: undefined });
 export const fighter = make("fighter");
 export const rogue = make("rogue");
 export const cleric = make("cleric");

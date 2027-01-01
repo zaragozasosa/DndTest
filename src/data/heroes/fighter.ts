@@ -3,6 +3,7 @@ import { fighter as fighterClass } from "../classes";
 import { toughness, weaponFocus } from "../feats";
 import { heavyShield, longsword, scaleArmor, thrownHandaxe } from "../gear";
 import { human } from "../races";
+import { dalelands } from "../backgrounds";
 import { secondWind } from "./secondWind";
 
 export const fighter: Character = {
@@ -10,6 +11,7 @@ export const fighter: Character = {
   name: "Fighter",
   level: 1,
   race: human,
+  background: dalelands,
   class: fighterClass,
   // Includes the human's +2, in Strength.
   abilities: { str: 18, con: 14, dex: 13, int: 10, wis: 14, cha: 8 },

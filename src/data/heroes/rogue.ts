@@ -3,6 +3,7 @@ import { rogue as rogueClass } from "../classes";
 import { backstabber } from "../feats";
 import { dagger, handCrossbow, leatherArmor } from "../gear";
 import { halfling } from "../races";
+import { luskan } from "../backgrounds";
 import { secondWind } from "./secondWind";
 
 /** Needs a crossbow or a light thrown weapon, so a dagger works too. */
@@ -22,6 +23,7 @@ export const rogue: Character = {
   name: "Rogue",
   level: 1,
   race: halfling,
+  background: luskan,
   class: rogueClass,
   // Includes the halfling's +2 Dexterity and +2 Charisma.
   abilities: { str: 10, con: 14, dex: 18, int: 8, wis: 13, cha: 16 },

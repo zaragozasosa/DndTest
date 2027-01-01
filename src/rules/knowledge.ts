@@ -53,12 +53,14 @@ export function checkKnowledge(
     const allowed = getStatBlock(statBlocks, statBlockId).knowledge;
     if (!allowed) continue;
     const rolls = creatures.flatMap((hero) => {
-      const { skills } = getStatBlock(statBlocks, hero.statBlockId);
+      const { skills, features } = getStatBlock(statBlocks, hero.statBlockId);
       if (hero.team !== "heroes" || !skills) return [];
       const skill = bestSkill(allowed, skills);
-      const roll = rollDie(rng, 20);
+      const first = rollDie(rng, 20);
+      const again = features?.rerollsSkill === skill && first.result < 20 && first.result + skills[skill] < TYPE_DC;
+      const roll = again ? rollDie(first.rng, 20) : first;
       rng = roll.rng;
-      return [{ creatureId: hero.id, skill, total: roll.result + skills[skill], ...(roll.result === 20 && { natural20: true as const }) }];
+      return [{ creatureId: hero.id, skill, total: roll.result + skills[skill], ...(again && { rerolled: first.result + skills[skill] }), ...(roll.result === 20 && { natural20: true as const }) }];
     });
     if (rolls.length === 0) continue;
     knowledge[statBlockId] = { ...NOTHING, best: bestResult(rolls) };

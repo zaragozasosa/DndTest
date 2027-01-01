@@ -48,12 +48,12 @@ export function followPath(
       return { ...step, events: [...step.events, { type: "stopped", creatureId: moverId }] };
     }
     // The attack comes before the mover leaves its square.
-    if (manner === "walk" && opportunityAttackers(statBlocks, step.state, mover, mover.pos).length > 0) {
-      logWalked();
-      const eventsBefore = step.events.length;
-      step = provoke(statBlocks, step, moverId, decide);
+    if (manner === "walk" && opportunityAttackers(statBlocks, step.state, mover, mover.pos, true).length > 0) {
+      const { state: after, events } = provoke(statBlocks, { ...step, events: [] }, moverId, decide);
+      if (events.length > 0) logWalked(); // a hidden creature may let it pass
+      step = { state: after, events: [...step.events, ...events] };
       if (cutShort()) return step;
-      if (wasStopped(statBlocks, step.state, step.events.slice(eventsBefore), moverId)) {
+      if (wasStopped(statBlocks, step.state, events, moverId)) {
         return { ...step, events: [...step.events, { type: "stopped", creatureId: moverId }] };
       }
     }

@@ -3,6 +3,7 @@ import { wizard as wizardClass } from "../classes";
 import { unarmoredAgility } from "../feats";
 import { clothArmor, quarterstaff } from "../gear";
 import { eladrin } from "../races";
+import { greatDale } from "../backgrounds";
 import { secondWind } from "./secondWind";
 
 export const wizard: Character = {
@@ -10,6 +11,7 @@ export const wizard: Character = {
   name: "Wizard",
   level: 1,
   race: eladrin,
+  background: greatDale,
   class: wizardClass,
   // Includes the eladrin's +2 Intelligence and +2 Dexterity.
   abilities: { str: 8, con: 12, dex: 14, int: 18, wis: 16, cha: 10 },

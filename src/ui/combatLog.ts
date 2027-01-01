@@ -35,7 +35,7 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
 
   if (event.type === "knowledgeChecked") {
     const { name } = getStatBlock(store.statBlocks, event.statBlockId);
-    const rolls = listed(event.rolls.map(({ creatureId, skill, total, natural20 }) => line`${who(creatureId)} ${String(total)} (${SKILL_NAMES[skill]}${natural20 ? ", natural 20!" : ""})`));
+    const rolls = listed(event.rolls.map(({ creatureId, skill, total, rerolled, natural20 }) => line`${who(creatureId)} ${String(total)} (${SKILL_NAMES[skill]}${rerolled === undefined ? "" : `, rerolled from ${rerolled}`}${natural20 ? ", natural 20!" : ""})`));
     const best = bestResult(event.rolls);
     // Everyone can see what an object does, so only its weaknesses are left to learn.
     const isObject = store.state.creatures.some(({ statBlockId, object }) => object && statBlockId === event.statBlockId);

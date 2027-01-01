@@ -94,7 +94,7 @@ export const rogue: CharacterClass = {
           name: "Cunning Sneak",
           text:
             "When a move ends 3 or more squares from where it started, you can hide from every enemy with a wall " +
-            "or a thicket in the way. No penalty for moving more than 2 squares. Enemies can't target you in a thicket until they find you, and you make no opportunity attacks against them.",
+            "or a thicket in the way. No penalty for moving more than 2 squares. Enemies can't target you in a thicket until they find you.",
           grants: { cunningSneak: true },
         }),
       },

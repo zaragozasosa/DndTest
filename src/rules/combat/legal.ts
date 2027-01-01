@@ -276,17 +276,17 @@ export function targetsFrom(statBlocks: StatBlocks, state: GameState, attacker: 
 
 /**
  * Enemies that get a free attack if `creature` lets its guard down at `pos`. Nobody gets one on their own turn.
- * Whoever it can't find in a thicket holds back, because attacking would give them away.
+ * Enemies it can't find in a thicket only count with `unseen`, because it doesn't know about them.
  */
 export function opportunityAttackers(
-  statBlocks: StatBlocks, state: GameState, creature: Creature, pos: Pos,
+  statBlocks: StatBlocks, state: GameState, creature: Creature, pos: Pos, unseen = false,
 ): Creature[] {
   return state.creatures.filter(
     (enemy) =>
       isAlive(enemy) &&
       enemy.team !== creature.team &&
       !creature.hiddenFrom.includes(enemy.id) &&
-      !isLost(state, enemy, creature) &&
+      (unseen || !isLost(state, enemy, creature)) &&
       !enemy.opportunityUsed &&
       enemy.id !== activeCreature(state).id &&
       !hasCondition(enemy, "dazed") &&

@@ -33,6 +33,12 @@ export interface Feature {
   grants?: Features;
 }
 
+/** Where a character comes from. */
+export interface Background extends Feature {
+  skills?: Partial<Record<Skill, number>>;
+  initiative?: number;
+}
+
 export type WeaponGroup = "heavy blade" | "light blade" | "axe" | "hammer" | "mace" | "spear" | "staff" | "crossbow";
 
 /** What spells and prayers are cast through. A staff is also a weapon, and a holy symbol is always worn. */
@@ -232,6 +238,7 @@ export interface Character {
   name: string;
   level: number;
   race: Race;
+  background?: Background;
   class: CharacterClass;
   /** Final scores, with any racial bonus already added. */
   abilities: AbilityScores;

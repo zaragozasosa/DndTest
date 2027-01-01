@@ -3,6 +3,7 @@ import { cleric as clericClass } from "../classes";
 import { battleHealer } from "../feats";
 import { chainmail, warhammer } from "../gear";
 import { dwarf } from "../races";
+import { cultSurvivor } from "../backgrounds";
 import { secondWind } from "./secondWind";
 
 export const cleric: Character = {
@@ -10,6 +11,7 @@ export const cleric: Character = {
   name: "Cleric",
   level: 1,
   race: dwarf,
+  background: cultSurvivor,
   class: clericClass,
   // Includes the dwarf's +2 Constitution and +2 Strength.
   abilities: { str: 18, con: 12, dex: 10, int: 12, wis: 16, cha: 10 },

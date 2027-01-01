@@ -14,7 +14,7 @@ const NOISE_PENALTY = 5;
 /** Enemies further than this don't count for marking hiding spots. */
 const NEARBY = 5;
 /** What a Stealth check has to reach, unless the stat block says otherwise. */
-const USUAL_PERCEPTION = 12;
+const USUAL_PERCEPTION = 13;
 
 const perceptionOf = ({ perception = USUAL_PERCEPTION }: StatBlock): number => perception;
 const featuresOf = (statBlocks: StatBlocks, { statBlockId }: Creature) => getStatBlock(statBlocks, statBlockId).features ?? {};

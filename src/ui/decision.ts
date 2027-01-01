@@ -12,7 +12,7 @@ interface Question {
   skip: string;
 }
 
-/** Asks the player, over the map, whether to use a power that can change an attack. */
+/** Asks the player, over the map, whether to use a power that can change an attack, or to attack from hiding. */
 export function setupDecision(store: BattleStore): void {
   const panel = byId("decision");
   byId("decision-use").addEventListener("click", () => store.answer(true));
@@ -33,6 +33,16 @@ export function setupDecision(store: BattleStore): void {
 }
 
 function questionFor({ state, statBlocks }: BattleStore, offer: Offer): Question {
+  if (offer.type === "opportunity") {
+    const hider = getCreature(state, offer.creatureId);
+    const sneak = getStatBlock(statBlocks, hider.statBlockId).features?.sneakAttack && !hider.sneakAttackUsed;
+    return {
+      text: `${getCreature(state, offer.targetId).name} lets its guard down next to ${hider.name}, who is hidden.`,
+      detail: `An opportunity attack would give ${hider.name} away to everyone.${sneak ? " A hit could use Sneak Attack, which comes back at the start of your turn." : ""}`,
+      use: "Attack",
+      skip: "Stay hidden",
+    };
+  }
   const attacker = getCreature(state, offer.type === "secondChance" ? offer.attackerId : offer.creatureId);
   const target = getCreature(state, offer.type === "secondChance" ? offer.creatureId : offer.targetId);
   const powerName = getStatBlock(statBlocks, attacker.statBlockId).powers.find((p) => p.id === offer.powerId)!.name;

@@ -179,6 +179,8 @@ export interface Power {
 export type AttackPower = Power & Required<Pick<Power, "attack">>;
 
 export interface Features {
+  /** Rolls again when a knowledge check with this skill wouldn't tell anything. */
+  rerollsSkill?: Skill;
   /**
    * Attacking an enemy marks it. A marked enemy next to you that shifts, or
    * attacks someone else, takes a basic attack from you first.
@@ -482,6 +484,8 @@ export interface KnowledgeRoll {
   creatureId: string;
   skill: Skill;
   total: number;
+  /** The total of the first roll, if this is the second. */
+  rerolled?: number;
   natural20?: true;
 }
 
@@ -612,8 +616,16 @@ export interface HeroicEffortOffer {
   vs: Defense;
 }
 
-/** Something creatureId could use in the middle of an attack. */
-export type Offer = SecondChanceOffer | HeroicEffortOffer;
+/** creatureId is hidden, and could make an opportunity attack against targetId. That would give it away. */
+export interface OpportunityOffer {
+  type: "opportunity";
+  creatureId: string;
+  targetId: string;
+  powerId: string;
+}
+
+/** Something creatureId could do in the middle of someone's action. */
+export type Offer = SecondChanceOffer | HeroicEffortOffer | OpportunityOffer;
 
 /** Whether to use it. Asked in the middle of an action, so it has to answer right away. */
 export type Decide = (offer: Offer) => boolean;

@@ -153,6 +153,7 @@ export function setupCharacterSheet(store: BattleStore, heroes: Record<string, H
         features(`${race.name} traits`, hero.traits.map((feature) =>
           (feature.grants?.secondChance && creature.usedPowers.includes(SECOND_CHANCE)) ||
         (feature.grants?.heroicEffort && creature.usedPowers.includes(HEROIC_EFFORT)) ? { ...feature, name: `${feature.name} (used)` } : feature)),
+        ...(hero.character.background ? [features("Background", [hero.character.background])] : []),
         ...(feats.length > 0 ? [features("Feats", feats)] : []),
         powers(hero, store.state, creature),
       ),

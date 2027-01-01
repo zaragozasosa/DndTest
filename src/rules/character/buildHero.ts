@@ -55,7 +55,7 @@ function chargeFor({ powers, class: { canCharge } }: Character): HeroPower[] {
 
 /** Work out all of a character's numbers. */
 export function buildHero(character: Character): Hero {
-  const { id, name, level, race, class: characterClass, abilities, armor, shield, feats = [] } = character;
+  const { id, name, level, race, background, class: characterClass, abilities, armor, shield, feats = [] } = character;
   const notAllowed = feats.find((feat) => feat.allows && !feat.allows(character));
   if (notAllowed) throw new Error(`${name} can't take ${notAllowed.name}: needs ${notAllowed.prerequisite}`);
   // Feats grow at level 11 and again at level 21.
@@ -115,6 +115,7 @@ export function buildHero(character: Character): Hero {
     initiative: stackBonuses([
       ability("dex"),
       halfLevel,
+      { label: background?.name ?? "", value: background?.initiative ?? 0 },
       ...feats.map((feat): Bonus => ({ label: feat.name, type: "feat", value: feat.bonuses?.initiative ?? 0 })),
     ]),
   };
@@ -171,6 +172,7 @@ export function buildHero(character: Character): Hero {
       halfLevel,
       { label: "trained", value: trained.includes(skill) ? TRAINED_BONUS : 0 },
       { label: race.name, type: "racial", value: race.skills?.[skill] ?? 0 },
+      { label: background?.name ?? "", value: background?.skills?.[skill] ?? 0 },
       { label: armor.name, value: hindered ? -armor.checkPenalty : 0 },
       { label: shield?.name ?? "shield", value: hindered ? -(shield?.checkPenalty ?? 0) : 0 },
     ]);
@@ -201,7 +203,7 @@ export function buildHero(character: Character): Hero {
       initiativeMod: totalBonus(parts.initiative),
       skills: Object.fromEntries(SKILLS.map((skill) => [skill, totalBonus(skillParts[skill])])) as Record<Skill, number>,
       features: Object.assign(
-        {}, ...[...features, ...traits, ...feats].map((feature) => feature.grants),
+        {}, ...[...features, ...traits, ...feats, ...(background ? [background] : [])].map((feature) => feature.grants),
         ...feats.map((feat) => feat.grantsFrom?.(modifiers)), lightBladeDamage > 0 && { lightBladeDamage },
       ) as Features,
       powers: powers.map(powerFor),

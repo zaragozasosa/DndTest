@@ -394,6 +394,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
   const hint = (): string => {
     if (store.offer) {
       const { type, creatureId } = store.offer;
+      if (type === "opportunity") return `${getCreature(store.state, creatureId).name} is hidden. Decide over the map whether to attack.`;
       const [happened, power] = type === "secondChance" ? ["is hit", "Second Chance"] : ["misses", "Heroic Effort"];
       return `${getCreature(store.state, creatureId).name} ${happened}. Decide over the map whether to use ${power}.`;
     }

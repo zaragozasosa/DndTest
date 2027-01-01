@@ -11,12 +11,17 @@ import { challengerOf, opportunityAttackers, riposteAgainst, targetsFrom } from 
 import { attackBonus, damageBonus, sneakAttackDice, targetDefense } from "./modifiers";
 import { changePool, updateCreature, type Step } from "./step";
 
-/** Everyone who can takes their opportunity attack. Always taken, since nothing else competes for it yet. */
+/**
+ * Everyone who can takes their opportunity attack. Only hidden creatures get to choose, once per turn,
+ * because it would give them away.
+ */
 export function provoke(statBlocks: StatBlocks, step: Step, targetId: string, decide?: Decide): Step {
   const target = getCreature(step.state, targetId);
-  for (const attacker of opportunityAttackers(statBlocks, step.state, target, target.pos)) {
-    const used = { ...step, state: updateCreature(step.state, attacker.id, { opportunityUsed: true }) };
-    step = performAttack(statBlocks, used, attacker.id, basicAttack(statBlocks, attacker)!, targetId, "opportunity", { decide });
+  for (const attacker of opportunityAttackers(statBlocks, step.state, target, target.pos, true)) {
+    const power = basicAttack(statBlocks, attacker)!;
+    step = { ...step, state: updateCreature(step.state, attacker.id, { opportunityUsed: true }) };
+    if (attacker.hiddenFrom.length > 0 && !decide?.({ type: "opportunity", creatureId: attacker.id, targetId, powerId: power.id })) continue;
+    step = performAttack(statBlocks, step, attacker.id, power, targetId, "opportunity", { decide });
   }
   return step;
 }

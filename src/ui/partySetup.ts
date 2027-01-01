@@ -256,6 +256,7 @@ export function setupParty(
       skills,
       features(`${character.class.name} features`, classFeatures),
       features(`${character.race.name} traits`, traits),
+      ...(character.background ? [features("Background", [character.background])] : []),
       group("section", "", element("h3", "Powers"), group("ul", "entries powers", ...powers)),
     );
   };
