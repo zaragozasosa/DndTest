@@ -12,8 +12,9 @@ const RULES: [title: string, text: string][] = [
   ["Switching weapons", "Takes a single minor action."],
   ["Automatic", "Opportunity attacks, Combat Challenge and Sneak Attack are used for you. Only a hidden rogue gets to choose whether to make an opportunity attack."],
   ["Charge", "Only for the fighter, the rogue and the cleric. Enemies don't charge."],
+  ["Delaying", "You choose who to wait for when you delay, out of whoever acts later in the same round."],
   ["Dying", "HP stops at 0, and enemies leave dying heroes alone."],
-  ["Not in the game", "Saving throws, long range, bull rush, grab, aid another, total defense, delay and ready."],
+  ["Not in the game", "Extra saving throws, long range, bull rush, grab, aid another, total defense and ready."],
 ];
 
 function wasSeen(): boolean {

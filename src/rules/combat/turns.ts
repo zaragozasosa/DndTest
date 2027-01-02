@@ -4,6 +4,7 @@ import { checkKnowledge, learnFrom } from "../knowledge";
 import type { Creature, GameEvent, GameMap, Hazard, Pool, Spawn, StatBlocks, Zone } from "../types";
 import { deathSave } from "./dying";
 import { endTurnInZones, erupt, expireConditions } from "./effects";
+import { savingThrows, takeOngoingDamage } from "./saves";
 import { freshActions, updateCreature, type Step } from "./step";
 
 /** Our own rule, so the party has to choose. By the book, each hero has their own. */
@@ -75,25 +76,40 @@ const hasTwoActions = (statBlocks: StatBlocks, creature: Creature): boolean =>
 export function nextTurn(statBlocks: StatBlocks, before: Step): Step {
   const ended = endTurnInZones(statBlocks, before, before.state.turnOrder[before.state.turnIndex]);
   const state = learnFrom(statBlocks, ended.state, ended.events.slice(before.events.length));
-  let { events } = ended;
+  const { events } = ended;
   if (getWinner(state)) return { state, events };
-  let { turnIndex, round } = state;
-  let current = state;
-  /** Also for creatures that are down: their conditions still run out, and the dying roll to stay alive. */
-  const endTurnOf = (id: string) => {
-    ({ state: current, events } = deathSave(statBlocks, { state: expireConditions(current, id, "end"), events }, id));
-  };
-  endTurnOf(state.turnOrder[turnIndex]);
+  const { turnIndex, round, turnOrder } = state;
+  const next = (turnIndex + 1) % turnOrder.length;
+  return beginTurn(statBlocks, endTurnOf(statBlocks, { state, events }, turnOrder[turnIndex]), next, next === 0 ? round + 1 : round);
+}
+
+/** Also for creatures that are down: their conditions still run out, and the dying roll to stay alive. */
+const endTurnOf = (statBlocks: StatBlocks, { state, events }: Step, id: string): Step =>
+  deathSave(statBlocks, savingThrows({ state: expireConditions(state, id, "end"), events }, id), id);
+
+/** Start the turn of whoever is at this place in the turn order, or the first one after that who is standing. */
+export function beginTurn(statBlocks: StatBlocks, before: Step, turnIndex: number, round: number): Step {
+  let { state: current, events } = before;
+  const { turnOrder } = current;
   let nextId: string;
   let erupting: Zone[];
+  let delayed: boolean;
   for (;;) {
-    turnIndex = (turnIndex + 1) % state.turnOrder.length;
-    if (turnIndex === 0) round++;
-    nextId = state.turnOrder[turnIndex];
+    nextId = turnOrder[turnIndex];
     erupting = current.zones.filter((zone) => zone.erupts && zone.sourceId === nextId);
-    current = expireConditions(current, nextId, "start");
-    if (isAlive(getCreature(current, nextId))) break;
-    endTurnOf(nextId);
+    // Whoever delayed already had the start of this turn.
+    delayed = getCreature(current, nextId).delayed === true;
+    current = delayed ? updateCreature(current, nextId, { delayed: undefined }) : expireConditions(current, nextId, "start");
+    if (isAlive(getCreature(current, nextId))) {
+      events = [...events, { type: "turnStarted", creatureId: nextId, round }];
+      if (!delayed) ({ state: current, events } = takeOngoingDamage(statBlocks, { state: current, events }, nextId));
+      // It could have been the last one standing.
+      if (getWinner(current)) return { state: { ...current, turnIndex, round }, events };
+      if (isAlive(getCreature(current, nextId))) break;
+    }
+    ({ state: current, events } = endTurnOf(statBlocks, { state: current, events }, nextId));
+    turnIndex = (turnIndex + 1) % turnOrder.length;
+    if (turnIndex === 0) round++;
   }
 
   const creatures = current.creatures.map((c) => ({ ...c, opportunityUsed: false }));
@@ -104,13 +120,12 @@ export function nextTurn(statBlocks: StatBlocks, before: Step): Step {
       actions: freshActions(),
       movementLeft: 0,
       lastMove: null,
-      immediateUsed: false,
-      sneakAttackUsed: false,
+      ...(!delayed && { immediateUsed: false, sneakAttackUsed: false }),
       extraStandard: hasTwoActions(statBlocks, getCreature(current, nextId)),
       surging: false,
       hasActed: true,
     }),
-    events: [...events, { type: "turnStarted", creatureId: nextId, round }],
+    events,
   };
   return erupting.reduce((step, zone) => erupt(statBlocks, step, zone), started);
 }

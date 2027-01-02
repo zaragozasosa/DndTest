@@ -26,7 +26,13 @@ export function setupTabs(store: BattleStore): void {
   };
   for (const [tab, button] of buttons) button.addEventListener("click", () => open(tab));
 
+  let delaying = false;
   store.subscribe((events) => {
+    // Who to wait for is chosen in the turn order.
+    if (delaying !== (store.selection === "delay")) {
+      delaying = !delaying;
+      open(delaying ? "order" : "actions");
+    }
     if (events.length === 0) return;
     if (document.body.dataset.tab !== "log") buttons.get("log")!.classList.add("news");
     if (events.some(({ type }) => type === "turnStarted")) showTurn();

@@ -4,10 +4,10 @@ import { applyAction } from "./rules/combat/engine";
 import type { Action, GameEvent, GameState, Offer, Power, StatBlocks } from "./rules/types";
 
 /**
- * What the player is choosing a target or square for. Null means a normal move, and
- * "extraMove" is another one with the standard action.
+ * What the player is choosing a target or square for. Null means a normal move, "extraMove" is
+ * another one with the standard action, and "delay" is choosing who to wait for.
  */
-export type Selection = Power | "shift" | "extraMove" | null;
+export type Selection = Power | "shift" | "extraMove" | "delay" | null;
 
 /** Called after every change. Events are empty when only the selection changed. */
 type Listener = (events: GameEvent[]) => void;

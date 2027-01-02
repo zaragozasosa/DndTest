@@ -2,17 +2,21 @@ import {
   activeCreature, canSpendActionPoint, getCreature, getStatBlock, getWinner, hasCondition, isAlive, isArea, isAttack, isBloodied, isDying, isReady, mainWeapon,
   otherWeapons, provokesWhenUsed, usesLeft,
 } from "../rules/creatures";
+import { delayOptions } from "../rules/combat/delay";
 import { hideOption, hideProblem, type HideProblem } from "../rules/combat/hiding";
 import { canStandUp, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, opportunityAttackers } from "../rules/combat/legal";
 import { wield } from "../rules/combat/step";
 import type { Hero } from "../rules/character/types";
 import type { Creature, LastMove, Power, Usage } from "../rules/types";
 import type { BattleStore, Selection } from "../store";
+import { actionIcon, iconFor, type ActionIcon } from "./actionIcons";
 import { shortPower, situation } from "./attackText";
 import { group } from "./characterSheet";
-import { CONDITION_NAMES, DEFENSE_NAMES, WINNER_TEXT, describeHp, describePower, signed } from "./describe";
+import { DEFENSE_NAMES, WINNER_TEXT, conditionName, describeHp, describePower, signed } from "./describe";
 import { byId, element, isPhone, onLayoutChange } from "./dom";
 import { onHold, powerCard, setupPowerCard, type Card } from "./powerCard";
+
+const partition = <T>(list: T[], test: (item: T) => boolean): [T[], T[]] => [list.filter(test), list.filter((item) => !test(item))];
 
 const HIDE_READY = '[data-power-id="hide"][aria-disabled="false"]';
 const SHORT_ACTIONS = { standard: "Std", move: "Move", minor: "Min" };
@@ -116,6 +120,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
   const choiceButton = (options: {
     id: string;
     name: string;
+    icon?: ActionIcon;
     detail: string;
     /** For phones, where there is less room. The name alone, if left out. */
     short?: { name?: string; detail?: string };
@@ -136,7 +141,8 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     button.setAttribute("aria-disabled", String(!options.usable));
     button.setAttribute("aria-pressed", String(options.selected));
     const { name, detail } = isPhone() ? { name: options.name, detail: "", ...options.short } : options;
-    button.append(element("strong", name), element("span", detail));
+    const side = group("span", "side", ...(options.icon ? [actionIcon(options.icon)] : []), ...(detail ? [element("span", detail)] : []));
+    button.append(element("strong", name), side);
     const card = options.card ?? (() => ({
       name: options.name, usage: options.usage, summary: options.detail, rows: [["What it does", options.tooltip]], conditions: [],
     }));
@@ -182,6 +188,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     return choiceButton({
       id: power.id,
       name: power.name,
+      icon: iconFor(power),
       detail: powerDetail(power, usable),
       short: { detail: shortDetail(power, usable) },
       tooltip: describePower(power),
@@ -202,6 +209,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     return [choiceButton({
       id: "shift",
       name: "Shift",
+      icon: "move",
       detail: activeCreature(store.state).actions.move ? "1 square, safely" : "Uses your standard",
       tooltip: "Move 1 square without provoking opportunity attacks.",
       usable: true,
@@ -211,12 +219,29 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     })];
   };
 
+  const delayButton = () => {
+    if (delayOptions(store.state).length === 0) return [];
+    return [choiceButton({
+      id: "delay",
+      name: "Delay",
+      icon: "delay",
+      detail: "Act later this round",
+      short: {},
+      tooltip: "Before doing anything else, choose someone who acts later this round. You take your turn right after them, now and for the rest of the fight. Effects that help you and would end with your turn end now. The ones that hurt you stay until you have acted.",
+      usable: true,
+      usage: "",
+      selected: store.selection === "delay",
+      onClick: toggle("delay"),
+    })];
+  };
+
   const standButton = () => {
     const creature = activeCreature(store.state);
     if (!canStandUp(creature)) return [];
     return [choiceButton({
       id: "stand-up",
       name: "Stand up",
+      icon: "move",
       detail: creature.actions.move ? "Uses your move" : "Uses your standard",
       tooltip: "Stop being prone, so you can move again and attack without the -2. It doesn't provoke opportunity attacks.",
       usable: true,
@@ -232,6 +257,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     return [choiceButton({
       id: "extra-move",
       name: "Extra move",
+      icon: "move",
       detail: "Uses your standard",
       tooltip: "Use your standard action to move up to your speed again. You lose any squares left in your first move.",
       usable: true,
@@ -273,6 +299,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     return [choiceButton({
       id: "hide",
       name: "Hide",
+      icon: "hide",
       detail,
       short: { detail: whyNot?.label ?? `${signed(bonus)}, from ${enemies.length}` },
       tooltip: whyNot ? `${whyNot.text}\n\n${tooltip}` : tooltip,
@@ -299,6 +326,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
       return choiceButton({
         id: `switch-${weapon}`,
         name: "Switch weapon",
+        icon: "swap",
         detail: `To ${weapon.toLowerCase()}`,
         short: { name: `Switch to ${weapon.toLowerCase()}` },
         tooltip: `Minor action. Put away the ${creature.wielding?.toLowerCase()} and take out the ${weapon.toLowerCase()}, for ${unlocked}.${warning}`,
@@ -331,7 +359,18 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     const hide = hideButton();
     // It only works right now, so it goes where nobody misses it.
     const [now, later] = hideProblem(store.statBlocks, store.state) ? [[], hide] : [hide, []];
-    return [...now, ...standButton(), ...ready.map(powerButton), ...later, ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...undoButton(), ...pointChoice()];
+    const canTarget = (power: Power) => legalTargets(store.statBlocks, store.state, power).length > 0;
+    const attacks = ready.filter((power) => isAttack(power) && !power.charge);
+    if (!attacks.some(canTarget)) {
+      // Nobody to attack from here, so first whatever gets the hero into the fight.
+      const [charge, noCharge] = partition(ready.filter((power) => power.charge), canTarget);
+      const [teleports, others] = partition(ready.filter((power) => !isAttack(power)), (power) => power.target.type === "teleport");
+      return [
+        ...now, ...standButton(), ...charge.map(powerButton), ...switchButtons(), ...extraMoveButton(), ...[...teleports, ...others].map(powerButton),
+        ...shiftButton(), ...delayButton(), ...undoButton(), ...pointChoice(), ...[...attacks, ...noCharge].map(powerButton), ...later,
+      ];
+    }
+    return [...now, ...standButton(), ...ready.map(powerButton), ...later, ...switchButtons(), ...extraMoveButton(), ...shiftButton(), ...delayButton(), ...undoButton(), ...pointChoice()];
   };
 
   /** Phones show it next to End turn, unless something else is there. */
@@ -359,7 +398,17 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
     return button;
   };
 
+  /** While delaying, the names are for choosing who to wait for. */
+  const waitButton = ({ id, name }: Creature) => {
+    const button = element("button", `After ${name}`, "wait") as HTMLButtonElement;
+    button.type = "button";
+    button.addEventListener("click", () => store.dispatch({ type: "delay", creatureId: activeCreature(store.state).id, afterId: id }));
+    return button;
+  };
+
+  let delaying = false;
   const renderTurnOrder = () => {
+    const options = store.selection === "delay" ? delayOptions(store.state).map(({ id }) => id) : [];
     const focused = (document.activeElement as HTMLElement | null)?.dataset.sheetId;
     const { state, statBlocks } = store;
     const activeId = getWinner(state) ? null : activeCreature(state).id;
@@ -367,12 +416,13 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
       ...state.turnOrder.map((id) => {
         const creature = getCreature(state, id);
         const item = element("li", "", creature.team);
-        item.append(sheetButton(creature));
+        item.append(options.includes(id) ? waitButton(creature) : sheetButton(creature));
+        if (options.length > 0 && !options.includes(id) && id !== activeId) item.classList.add("passed");
         if (id === activeId) item.setAttribute("aria-current", "true");
         if (!isAlive(creature)) {
           if (!isDying(creature)) item.classList.add("defeated");
         } else {
-          const notes = [...(creature.hiddenFrom.length > 0 ? ["hidden"] : []), ...creature.conditions.map((c) => CONDITION_NAMES[c.type])];
+          const notes = [...(creature.delayed ? ["waiting"] : []), ...(creature.hiddenFrom.length > 0 ? ["hidden"] : []), ...creature.conditions.map(conditionName)];
           if (notes.length > 0) item.append(element("small", notes.join(", ")));
         }
         const bloodied = isBloodied(statBlocks, creature);
@@ -380,6 +430,9 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
         return item;
       }),
     );
+    // It can be further down than the screen shows.
+    if (options.length > 0 && !delaying && !isPhone()) byId("turn-order").scrollIntoView({ block: "nearest" });
+    delaying = options.length > 0;
     if (focused) byId("turn-order").querySelector<HTMLElement>(`[data-sheet-id="${focused}"]`)?.focus();
   };
 
@@ -403,6 +456,7 @@ export function setupSidebar(store: BattleStore, heroes: Record<string, Hero>, o
       const { name } = getCreature(store.state, store.state.slides[0]);
       return `Choose where to slide ${name}. Esc leaves it there.`;
     }
+    if (store.selection === "delay") return `Choose who ${activeCreature(store.state).name} waits for in the turn order. They keep that place for the rest of the fight. Esc cancels.`;
     if (store.selection === "extraMove") return "Choose where to move with your standard action. Esc cancels.";
     if (store.selection === "shift") return "Choose a square to shift to. Esc cancels.";
     if (store.stepTargetId) {

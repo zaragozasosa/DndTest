@@ -23,6 +23,8 @@ const CONCEALMENT_BONUS = 0.01;
 const SHIELD_WALL_BONUS = 0.08;
 /** Dazing and blinding are worth more: they spoil the target's turn and give everyone combat advantage. */
 const DISABLE_BONUS = 0.15;
+/** How many turns ongoing damage lasts on average, when 11 of the 20 rolls are a save. */
+const ONGOING_TURNS = 20 / 11;
 /** Healing a bloodied ally along the way. */
 const HEAL_BONUS = 0.25;
 /** Hitting an ally with an area is worse than hitting an enemy is good. */
@@ -359,6 +361,11 @@ function sideEffects(
     const disables = effect.type === "condition" &&
       (["dazed", "blinded", "weakened"].includes(effect.condition) || (effect.condition === "prone" && !hasCondition(target, "prone")));
     if (disables) return sum + DISABLE_BONUS;
+    if (effect.type === "ongoing") {
+      if (target.conditions.some(({ ongoing }) => ongoing?.damageType === effect.damageType)) return sum;
+      const each = damageTaken(getStatBlock(statBlocks, target.statBlockId), effect.amount, effect.damageType);
+      return sum + Math.min(1, (each * ONGOING_TURNS) / target.hp);
+    }
     if (effect.type === "flee") {
       // Whoever stands next to it gets a free attack as it runs.
       const free = opportunityAttackers(statBlocks, state, target, target.pos);

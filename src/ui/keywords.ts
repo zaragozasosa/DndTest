@@ -1,11 +1,11 @@
 /** What matters most in rules text: damage, the defense it attacks, and what it does to you. */
 const KEYWORDS = new RegExp(
   [
-    String.raw`(?:\d+d\d+(?:[+-]\d+)? |\b\d+ )?(?:\b(?:cold|fire|lightning|necrotic|psychic|radiant|thunder) )?\bdamage\b`,
+    String.raw`(?:\bongoing )?(?:\d+d\d+(?:[+-]\d+)? |\b\d+ )?(?:\b(?:cold|fire|lightning|necrotic|psychic|radiant|thunder) )?\bdamage\b`,
     String.raw`(?<=\bvs )(?:AC|Fortitude|Reflex|Will)\b`,
     String.raw`\b(?:knock prone|prone|marked|slowed|immobilized|can't shift|dazed|blinded|weakened|bloodied|combat advantage)\b`,
     String.raw`\b(?:push(?:es)?|pull) \d+\b`,
-    String.raw`\b(?:erupts|minion)\b`,
+    String.raw`\b(?:erupts|minion|save ends)\b`,
     String.raw`[+-]\d+ to (?:attack rolls|all defenses|AC|hit)\b`,
   ].join("|"),
   "gi",

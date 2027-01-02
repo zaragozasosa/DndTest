@@ -76,7 +76,7 @@ export const lanceOfFaith: HeroPower = {
   hit: [{ type: "abilityDamage", dice: "1d8", ability: "wis", damageType: "radiant" }, { type: "expose" }],
 };
 
-/** By the book, the ally can make a saving throw instead. Those aren't in the game yet. */
+/** By the book, the ally can make a saving throw instead. That choice isn't in the game yet. */
 export const sacredFlame: HeroPower = {
   id: "sacred-flame",
   name: "Sacred Flame",

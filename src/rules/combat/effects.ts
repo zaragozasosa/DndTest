@@ -70,7 +70,7 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
         critical,
         halved: (use.half ? 1 : 0) + (hasCondition(user, "weakened") ? 1 : 0),
       };
-      return damage(statBlocks, { ...step, state: { ...state, rng: highCrit.rng } }, targetId, weaken(amount), extra.result, effect.damageType, rolled);
+      return damage(statBlocks, { ...step, state: { ...state, rng: highCrit.rng } }, targetId, weaken(amount), { sneakAttack: extra.result, damageType: effect.damageType, rolled });
     }
 
     case "damageAnother": {
@@ -135,6 +135,12 @@ function applyEffect(statBlocks: StatBlocks, step: Step, effect: Effect, use: Po
       if (!isAlive(target)) return step;
       const untilId = effect.condition === "prone" ? null : effect.condition === "weakened" ? targetId : userId;
       return addCondition(step, targetId, effect.condition, userId, "end", { untilId });
+    }
+
+    case "ongoing": {
+      if (!isAlive(target)) return step;
+      const { amount, damageType } = effect;
+      return addCondition(step, targetId, "ongoing", userId, "end", { untilId: null, ongoing: { amount, damageType } });
     }
 
     case "heal": {
@@ -255,7 +261,10 @@ function squareToStandIn(state: GameState, { id, pos }: Creature): Pos {
 const canBeMoved = (statBlocks: StatBlocks, target: Creature, squares: number): boolean =>
   isAlive(target) && !target.object && squares > (getStatBlock(statBlocks, target.statBlockId).features?.standYourGround ?? 0);
 
-function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: number, sneakAttack = 0, damageType?: DamageType, rolled?: DamageRoll): Step {
+export function damage(
+  statBlocks: StatBlocks, step: Step, targetId: string, dealt: number,
+  { sneakAttack = 0, damageType, rolled, ongoing }: { sneakAttack?: number; damageType?: DamageType; rolled?: DamageRoll; ongoing?: true } = {},
+): Step {
   const target = getCreature(step.state, targetId);
   if (!isAlive(target)) return step;
   const block = getStatBlock(statBlocks, target.statBlockId);
@@ -263,7 +272,7 @@ function damage(statBlocks: StatBlocks, step: Step, targetId: string, dealt: num
   const changed = amount - dealt;
   const absorbed = Math.min(target.tempHp, amount);
   const hp = Math.max(0, target.hp - (amount - absorbed));
-  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed, ...(damageType && { damageType }), ...(changed !== 0 && { changed }), ...(rolled && { rolled }) }];
+  const events: GameEvent[] = [...step.events, { type: "damaged", creatureId: targetId, amount, hp, sneakAttack, absorbed, ...(damageType && { damageType }), ...(changed !== 0 && { changed }), ...(rolled && { rolled }), ...(ongoing && { ongoing }) }];
   const burned = hp === 0 && damageType === "radiant" && block.leavesBones && { burned: true as const };
   const dying = isDying({ ...target, hp }) && { dying: true as const };
   if (hp === 0) events.push({ type: "defeated", creatureId: targetId, ...burned, ...dying });
@@ -300,7 +309,7 @@ function hurtInZone(statBlocks: StatBlocks, step: Step, { id, name, damage: amou
   if (!isAlive(getCreature(step.state, creatureId)) || zones.find((zone) => zone.id === id)?.hurt.includes(creatureId)) return step;
   const marked = zones.map((zone) => (zone.id === id ? { ...zone, hurt: [...zone.hurt, creatureId] } : zone));
   const hurt = damage(
-    statBlocks, { state: { ...step.state, zones: marked }, events: [...step.events, { type: "zoneHurt", creatureId, name }] }, creatureId, amount, 0, damageType,
+    statBlocks, { state: { ...step.state, zones: marked }, events: [...step.events, { type: "zoneHurt", creatureId, name }] }, creatureId, amount, { damageType },
   );
   return slows && isAlive(getCreature(hurt.state, creatureId)) ? addCondition(hurt, creatureId, "slowed", creatureId, "end") : hurt;
 }
@@ -378,20 +387,23 @@ function forcedSquare(state: GameState, from: Pos, target: Pos, way: "away" | "t
  */
 export function addCondition(
   step: Step, targetId: string, type: ConditionType, sourceId: string, when: "start" | "end",
-  { untilId = sourceId, allyId }: { untilId?: string | null; allyId?: string } = {},
+  { untilId = sourceId, allyId, ongoing }: { untilId?: string | null; allyId?: string; ongoing?: ActiveCondition["ongoing"] } = {},
 ): Step {
   const { state } = step;
   const { conditions, object } = getCreature(state, targetId);
   if (object) return step;
+  /** Ongoing damage of different types adds up. Of the same type, only the highest counts. */
+  const replaced = (c: ActiveCondition) => c.type === type && c.ongoing?.damageType === ongoing?.damageType;
+  if (ongoing && conditions.some((c) => replaced(c) && c.ongoing!.amount >= ongoing.amount)) return step;
   // "End of your next turn" has to survive the end of the current turn, if it is yours.
   const skip = when === "end" && activeCreature(state).id === untilId ? 1 : 0;
   const until = untilId === null ? null : { creatureId: untilId, when, skip };
-  const condition: ActiveCondition = { type, sourceId, until, ...(allyId && { allyId }) };
-  const isNew = !conditions.some((c) => c.type === type && c.sourceId === sourceId && c.allyId === allyId);
+  const condition: ActiveCondition = { type, sourceId, until, ...(allyId && { allyId }), ...(ongoing && { ongoing, saveEnds: true }) };
+  const isNew = ongoing !== undefined || !conditions.some((c) => c.type === type && c.sourceId === sourceId && c.allyId === allyId);
   return {
-    state: updateCreature(state, targetId, { conditions: [...conditions.filter((c) => c.type !== type), condition] }),
+    state: updateCreature(state, targetId, { conditions: [...conditions.filter((c) => !replaced(c)), condition] }),
     events: isNew
-      ? [...step.events, { type: "conditionApplied", creatureId: targetId, condition: type, sourceId, ...(allyId && { allyId }) }]
+      ? [...step.events, { type: "conditionApplied", creatureId: targetId, condition: type, sourceId, ...(allyId && { allyId }), ...(ongoing && { ongoing }) }]
       : step.events,
   };
 }

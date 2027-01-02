@@ -57,7 +57,7 @@ The two are stacked separately, so a typed bonus that is always on would still a
 applies sometimes. Nothing in the game does that yet.
 
 The game opens on the Tutorial screen, which lists the four fights in `src/data/battles/index.ts`. `?battle=crypt` in the
-address goes straight to one. The party screen before each battle changes a hero's ability scores (22-point buy), main weapon, at-will
+address goes straight to one. The party screen before each battle sums up each hero. Its Edit button changes a hero's ability scores (22-point buy), main weapon, at-will
 powers and feats.
 What each hero can pick is in `src/data/heroes/options.ts`, and the rules for it are in
 `src/rules/character/choices.ts`. The hero files are the defaults. Heroes can be changed before every battle. The browser
@@ -149,6 +149,12 @@ remembers the choices in `localStorage`, but not battles.
 
 A hero at 0 HP is dying, and makes a death save at the end of each of their turns: below 10 fails, and the third failure in a battle
 kills. A 20, or any healing, wakes them up, still prone. Standing up takes a move action. The battle is lost once no hero is standing.
+
+Saving throws (`src/rules/combat/saves.ts`) end effects marked `saveEnds`: 10 or more on a d20, at the end of each turn. So far that is only
+ongoing damage, which hurts at the start of each turn. The cult slinger's Whispering Stone causes it.
+
+Heroes can delay before doing anything else (`src/rules/combat/delay.ts`): they pick someone who acts later this round and go right after
+them, for the rest of the fight. Effects follow the book: what helps them ends at once, and what hurts them stays until they have acted.
 
 Moves can be undone if nothing reacted to them and the hero hasn't done anything else since. On touch screens, the first tap
 on a square shows the path and the second one moves.

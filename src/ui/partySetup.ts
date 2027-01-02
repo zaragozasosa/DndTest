@@ -10,6 +10,8 @@ import { equipment, explain, features, group } from "./characterSheet";
 import { describePower, signed, weaponExtras } from "./describe";
 import { byId, element } from "./dom";
 import { loadParty, saveParty } from "./partySave";
+import { partySummary } from "./partySummary";
+import { powerCard, setupPowerCard } from "./powerCard";
 
 const ABILITIES = Object.keys(ABILITY_NAMES) as Ability[];
 
@@ -23,7 +25,7 @@ function button(key: string, text: string, onClick: () => void, disabled = false
   return node;
 }
 
-/** The screen before each battle, where every hero can be changed. Calls `start` with the finished heroes. */
+/** The screen before each battle. It sums up every hero, and its Edit button lets you change them. Calls `start` with the finished heroes. */
 export function setupParty(
   options: Record<string, HeroOptions>, battle: Battle, start: (heroes: Record<string, Hero>) => void,
 ): void {
@@ -32,6 +34,8 @@ export function setupParty(
   const party = loadParty(options);
   const ids = battle.spawns.filter((spawn) => spawn.team === "heroes").map((spawn) => spawn.statBlockId);
   let shown = ids[0];
+  let editing = false;
+  const openCard = setupPowerCard();
 
   const change = (changes: Partial<HeroChoices>) => {
     party[shown] = { ...party[shown], ...changes };
@@ -246,9 +250,6 @@ export function setupParty(
       row("Speed", String(statBlock.speed), explain(parts.speed)),
       row("Initiative", signed(statBlock.initiativeMod), explain(parts.initiative)),
     );
-    const powers = statBlock.powers.map((power) =>
-      group("li", power.usage ?? "at-will", element("strong", power.name), element("p", describePower(power))),
-    );
     return group(
       "div", "",
       group("section", "", element("h3", "Result"), table),
@@ -257,7 +258,6 @@ export function setupParty(
       features(`${character.class.name} features`, classFeatures),
       features(`${character.race.name} traits`, traits),
       ...(character.background ? [features("Background", [character.background])] : []),
-      group("section", "", element("h3", "Powers"), group("ul", "entries powers", ...powers)),
     );
   };
 
@@ -278,10 +278,17 @@ export function setupParty(
       return tab;
     });
 
+    const edit = button("edit", editing ? "Done" : "Edit", () => {
+      editing = !editing;
+      render();
+      // Each view starts from its top. On phones, it's the page that scrolls.
+      byId("party-content").scrollTop = 0;
+      scrollTo(0, 0);
+    });
     const reset = button("reset", "Reset to default", () => change(defaultChoices(option)));
-    const chooser = group(
+    const chooser = () => group(
       "div", "",
-      group("div", "status", element("p", battle.name, "detail phone-only"), reset),
+      group("div", "status", reset, edit),
       abilitySection(character, choices),
       ...buildSection(option, heroFor(option, choices)),
       ...talentSection(option, heroFor(option, choices)),
@@ -291,7 +298,10 @@ export function setupParty(
       ...encounterSection(option, choices),
       featSection(option, character, choices),
     );
-    const body = group("div", "", chooser, preview(heroFor(option, choices), skillSection(option, choices)));
+    const hero = heroFor(option, choices);
+    const body = editing
+      ? group("div", "", chooser(), preview(hero, skillSection(option, choices)))
+      : partySummary(hero, edit, (power) => openCard(powerCard(power, hero.attackParts[power.id])));
     body.id = "party-content";
 
     const problems = ids.flatMap((id) =>

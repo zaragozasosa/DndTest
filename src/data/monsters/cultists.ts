@@ -13,7 +13,7 @@ export const cultists: StatBlock[] = [
     type: "Natural humanoid (human), touched by the Far Realm",
     knowledge: ["dungeoneering", "religion"],
     role: "controller",
-    maxHp: 96,
+    maxHp: 80,
     defenses: { ac: 15, fortitude: 14, reflex: 13, will: 15 },
     resist: { psychic: 5 },
     perception: 15,
@@ -60,7 +60,7 @@ export const cultists: StatBlock[] = [
     type: "Aberrant humanoid, changed by the Far Realm",
     knowledge: ["dungeoneering", "religion"],
     role: "brute",
-    maxHp: 96,
+    maxHp: 80,
     defenses: { ac: 15, fortitude: 15, reflex: 13, will: 13 },
     vulnerable: { radiant: 5 },
     resist: { psychic: 5 },
@@ -211,6 +211,7 @@ export const cultists: StatBlock[] = [
     ],
   },
   {
+    // Teaches saving throws: its stone keeps hurting until the target saves.
     id: "cult-slinger",
     name: "Cult slinger",
     level: 1,
@@ -229,6 +230,15 @@ export const cultists: StatBlock[] = [
         target: { type: "ranged", range: 10 },
         attack: { bonus: 7, vs: "ac" },
         hit: [{ type: "damage", dice: "1d6", bonus: 3 }],
+      },
+      {
+        id: "whispering-stone",
+        name: "Whispering Stone",
+        action: "standard",
+        usage: "encounter",
+        target: { type: "ranged", range: 10 },
+        attack: { bonus: 5, vs: "will" },
+        hit: [{ type: "damage", dice: "1d6", bonus: 0, damageType: "psychic" }, { type: "ongoing", amount: 3, damageType: "psychic" }],
       },
       {
         id: "knife",

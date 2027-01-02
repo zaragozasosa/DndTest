@@ -1,5 +1,6 @@
 // Rules text for people to read.
 import { BEACON_HEALING } from "../rules/combat/effects";
+import { SAVE_DC } from "../rules/combat/saves";
 import { DEADLY_FAILURES, activeCreature, getCreature, getStatBlock, isAlive, isBloodied, isDying } from "../rules/creatures";
 import type { ActiveCondition, ConditionType, Creature, DamageRoll, DamageType, Defense, Effect, GameState, Power, Range, StatBlocks, Team, Usage } from "../rules/types";
 import type { Weapon } from "../rules/character/types";
@@ -9,8 +10,13 @@ export const WINNER_TEXT: Record<Team, string> = { heroes: "The heroes win", mon
 export const CONDITION_NAMES: Record<ConditionType, string> = {
   marked: "marked", slowed: "slowed", immobilized: "immobilized", cantShift: "can't shift", dazed: "dazed",
   prone: "prone", blinded: "blinded", weakened: "weakened", guarded: "+2 defenses", shielded: "+1 AC", branded: "branded",
-  beacon: "+5 healing", exposed: "exposed", emboldened: "+2 to hit", riposte: "riposte ready",
+  beacon: "+5 healing", exposed: "exposed", emboldened: "+2 to hit", riposte: "riposte ready", ongoing: "ongoing damage",
 };
+
+/** The same, with the numbers of ongoing damage. */
+export const conditionName = ({ type, ongoing }: Pick<ActiveCondition, "type" | "ongoing">): string =>
+  ongoing ? `ongoing ${ongoing.amount} ${damageName(ongoing.damageType)}` : CONDITION_NAMES[type];
+
 /** What each condition does. `by` caused it, and `ally` is who it helps. */
 const CONDITION_RULES: Record<ConditionType, (by: string, ally: string) => string> = {
   marked: (by) => `-2 to attack rolls that don't target ${by}.`,
@@ -28,6 +34,7 @@ const CONDITION_RULES: Record<ConditionType, (by: string, ally: string) => strin
   emboldened: () => "+2 to attack rolls.",
   beacon: () => `Healing powers give ${BEACON_HEALING} more HP.`,
   riposte: (by) => `If it attacks ${by}, ${by} strikes first.`,
+  ongoing: () => "Takes this damage at the start of each turn.",
 };
 
 /** A condition a hero's power can cause, explained to whoever uses it. */
@@ -36,12 +43,13 @@ export const explainCondition = (type: ConditionType): { name: string; text: str
 });
 
 /** Name, who caused it, what it does and how long it lasts. */
-export function describeCondition(state: GameState, { type, sourceId, allyId, until }: ActiveCondition): { name: string; text: string } {
+export function describeCondition(state: GameState, condition: ActiveCondition): { name: string; text: string } {
+  const { type, sourceId, allyId, until, saveEnds } = condition;
   const nameOf = (id: string) => getCreature(state, id).name;
   const by = nameOf(sourceId);
   const now = until && until.skip === 0 && until.when === "end" && activeCreature(state).id === until.creatureId;
-  const lasts = until ? ` Until the ${until.when} of ${nameOf(until.creatureId)}'s ${now ? "current" : "next"} turn.` : "";
-  const name = CONDITION_NAMES[type];
+  const lasts = until ? ` Until the ${until.when} of ${nameOf(until.creatureId)}'s ${now ? "current" : "next"} turn.` : saveEnds ? ` A saving throw at the end of each turn ends it, with ${SAVE_DC} or more on a d20.` : "";
+  const name = conditionName(condition);
   return {
     name: `${name[0].toUpperCase()}${name.slice(1)} (${by})`,
     text: CONDITION_RULES[type](by, allyId ? nameOf(allyId) : "An ally") + lasts,
@@ -133,6 +141,8 @@ function describeEffect(effect: Effect, detail: PowerDetail = "full"): string {
     }
     case "condition":
       return effect.condition === "prone" ? "knock prone" : CONDITION_NAMES[effect.condition];
+    case "ongoing":
+      return `${detail === "seen" ? "ongoing damage" : conditionName({ type: "ongoing", ongoing: effect })} (save ends)`;
     case "raise":
       return "it stands back up";
     case "secondWind":

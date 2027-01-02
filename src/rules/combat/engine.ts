@@ -5,6 +5,7 @@ import { samePos } from "../grid";
 import { learnFrom } from "../knowledge";
 import type { Action, ActionBudget, ActionResult, Creature, Decide, GameState, Pos, Power, StatBlocks } from "../types";
 import { performAttack, performBlast, provoke } from "./attacks";
+import { delay, delayOptions } from "./delay";
 import { applyEffects, createZone, enterZones, removeCondition } from "./effects";
 import {
   actionForMove, canStandUp, legalBlasts, legalMoves, legalNewMoves, legalShifts, legalTargets, movementInProgress, slideSquares, stepSquares,
@@ -182,6 +183,12 @@ export function applyAction(statBlocks: StatBlocks, before: GameState, action: A
       if (!otherWeapons(statBlocks, creature).includes(weapon)) return { ok: false, reason: `${creature.name} can't take out that weapon` };
       const switched = wield(spend(state, creature, "minor"), creature.id, weapon);
       return finish(statBlocks, { state: switched, events: [{ type: "weaponSwitched", creatureId: creature.id, weapon }] });
+    }
+
+    case "delay": {
+      const { afterId } = action;
+      if (!delayOptions(state).some(({ id }) => id === afterId)) return { ok: false, reason: `${creature.name} can't wait for them` };
+      return { ok: true, ...announceWinner(transformBloodied(statBlocks, delay(statBlocks, { state, events: [] }, afterId))) };
     }
 
     case "endTurn":

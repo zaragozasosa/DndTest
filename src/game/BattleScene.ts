@@ -347,6 +347,7 @@ export class BattleScene extends Phaser.Scene {
       case "turnStarted":
       case "raised":
       case "deathSave":
+      case "savingThrow":
         return [at(event.creatureId)];
       case "moved":
         return event.path.length > 0 ? [at(event.creatureId), center(event.path[event.path.length - 1])] : [];
@@ -390,6 +391,10 @@ export class BattleScene extends Phaser.Scene {
         this.floatText(event.creatureId, event.sneakAttack > 0 ? `Sneak!${isPhone() ? "\n" : " "}-${event.amount}` : `-${event.amount}`);
         this.showHp(event.creatureId, event.hp);
         this.time.delayedCall(attackPause(), () => this.playNext());
+        return;
+      case "savingThrow":
+        this.floatText(event.creatureId, event.saved ? "Saved!" : "Save failed");
+        this.time.delayedCall(2 * attackPause(), () => this.playNext());
         return;
       case "deathSave":
         this.floatText(event.creatureId, `Death save: ${event.roll}`);
@@ -514,6 +519,7 @@ export class BattleScene extends Phaser.Scene {
       else if (selection === null) this.moves = legalMoves(statBlocks, state);
       else if (selection === "shift") this.moves = legalShifts(state);
       else if (selection === "extraMove") this.moves = legalNewMoves(statBlocks, state);
+      else if (selection === "delay") this.moves = []; // chosen in the turn order
       else if (selection.target.type === "teleport") this.moves = teleportSquares(state, selection);
       else if (stepTargetId && !selection.maxTargets) this.moves = stepSquares(statBlocks, state, selection, stepTargetId);
       else {

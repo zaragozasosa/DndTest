@@ -292,6 +292,31 @@ button:hover:enabled:not([aria-disabled="true"]) {
   font-size: 13px;
 }
 
+/* The details, and then the icon. */
+#powers .side {
+  display: flex;
+  flex: none;
+  flex-direction: row-reverse;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+}
+
+.action-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#powers button[aria-disabled="true"] .action-icon {
+  stroke: var(--muted);
+}
+
 #powers button[aria-pressed="true"] {
   border-color: var(--target);
 }
@@ -433,6 +458,28 @@ button:hover:enabled:not([aria-disabled="true"]) {
   background: #2b303b;
   color: var(--text);
   font: inherit;
+}
+
+/* While choosing who to wait for when delaying. */
+#turn-order li.passed {
+  opacity: 0.55;
+}
+
+#turn-order li:has(.wait) {
+  align-items: center;
+}
+
+#turn-order li:has(.wait)::before {
+  margin-top: 0;
+}
+
+#turn-order button.wait {
+  margin: 1px 0;
+  padding: 3px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: #2b303b;
+  text-decoration: none;
 }
 
 #turn-order button {
@@ -726,7 +773,7 @@ body.choosing {
   display: block;
 }
 
-body.choosing > :not(#tutorial, #party, #loading) {
+body.choosing > :not(#tutorial, #party, #power-card, #loading) {
   display: none !important; /* phones force some of them to show */
 }
 
@@ -887,8 +934,74 @@ body.choosing > :not(#tutorial, #party, #loading) {
   align-items: center;
 }
 
-#party .status button {
+#party .status {
+  gap: 8px;
+}
+
+#party .status h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+#party .status button:first-of-type {
   margin-left: auto;
+}
+
+/* The simple view. */
+#party .abilities li {
+  align-content: start;
+  padding: 4px 2px;
+}
+
+#party .abilities span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#party .abilities.six {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+#party .abilities.four {
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 6px;
+}
+
+#party .brief {
+  display: grid;
+  gap: 4px;
+}
+
+#party .brief button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 10px;
+  border-width: 1px 1px 1px 6px;
+  text-align: left;
+}
+
+#party .brief button.at-will {
+  border-left-color: #5fa463;
+}
+
+#party .brief button.encounter {
+  border-left-color: #b8434a;
+}
+
+#party .brief button.daily {
+  border-left-color: #a9afbd;
+}
+
+#party .brief strong {
+  flex: 1;
+}
+
+#party .brief span {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
 }
 
 #party .scores {
@@ -1183,9 +1296,18 @@ body.choosing > :not(#tutorial, #party, #loading) {
   #powers button {
     align-items: center;
     gap: 6px;
-    min-height: 44px;
-    padding: 2px 8px;
-    line-height: 1.15;
+    /* Three rows fit on a small phone. */
+    min-height: 39px;
+    padding: 1px 8px;
+    line-height: 1.1;
+  }
+
+  /* The icon goes above the details, so it doesn't take any room from the name. */
+  #powers .side {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    line-height: 13px;
   }
 
   #powers button strong {

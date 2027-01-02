@@ -1,10 +1,11 @@
 import { SKILL_NAMES } from "../rules/character/buildHero";
 import { DEATH_SAVE_DC } from "../rules/combat/dying";
+import { SAVE_DC } from "../rules/combat/saves";
 import { DEADLY_FAILURES, getCreature, getStatBlock } from "../rules/creatures";
 import { POWERS_DC, TYPE_DC, WEAKNESSES_DC, bestResult, knowsDefense } from "../rules/knowledge";
 import type { AttackKind, GameEvent } from "../rules/types";
 import type { BattleStore } from "../store";
-import { DEFENSE_NAMES, WINNER_TEXT, damageName, describeRoll, signed } from "./describe";
+import { DEFENSE_NAMES, WINNER_TEXT, conditionName, damageName, describeRoll, signed } from "./describe";
 import { byId, element } from "./dom";
 
 const ATTACK_VERBS: Record<AttackKind, string> = {
@@ -52,6 +53,8 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
   switch (event.type) {
     case "initiativeRolled":
       return line`${name} rolls ${String(event.roll)} for initiative (total ${String(event.total)}).`;
+    case "delayed":
+      return line`${name} delays, and will act after ${who(event.afterId)} from now on.`;
     case "turnStarted":
       return line`Round ${String(event.round)}: ${name}`;
     case "moved": {
@@ -86,6 +89,7 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
       const { maxHp } = getStatBlock(store.statBlocks, creature.statBlockId);
       const bloodied = event.hp > 0 && event.hp <= Math.floor(maxHp / 2) ? line` (${bold("bloodied")})` : "";
       const left = creature.team === "heroes" ? ` (${event.hp} HP left)` : bloodied;
+      if (event.ongoing) return line`${name} takes ${bold(`${event.amount} ongoing ${damageName(event.damageType)}`)}${weakness}${absorbed}${left}.`;
       const how = sum ? `: ${sum}` : `${sneak}${weakness}`;
       return line`${name} takes ${bold(`${event.amount} ${damageName(event.damageType)}`)}${how}${absorbed}${left}.`;
     }
@@ -122,6 +126,8 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
       return line`${name} ${bold("transforms")}! It shakes off every effect, and attacks everyone next to it from now on.`;
     case "raised":
       return line`${who(event.byId)} raises ${name} from its bones.`;
+    case "savingThrow":
+      return line`${name} makes a saving throw against ${conditionName(event.condition)}: ${String(event.roll)}. ${event.saved ? line`${bold("Saved")}, so it ends.` : line`${bold("Failed")}, it takes ${String(SAVE_DC)} or more.`}`;
     case "deathSave": {
       const rolled = line`${name} makes a death save: ${String(event.roll)}.`;
       if (event.failures >= DEADLY_FAILURES) return line`${rolled} ${bold("Failed")} for the third time. ${who(event.creatureId)} ${bold("dies")}.`;
@@ -195,6 +201,8 @@ function describeEvent(store: BattleStore, event: GameEvent, next?: GameEvent): 
           return line`${name} is ${bold("dazed")} (one action per turn, grants combat advantage).`;
         case "blinded":
           return line`${name} is ${bold("blinded")} (-5 to hit, no opportunity attacks, grants combat advantage).`;
+        case "ongoing":
+          return line`${name} takes ${bold(conditionName({ type: "ongoing", ongoing: event.ongoing }))} each turn, until a saving throw ends it.`;
         case "guarded":
           return line`${name} gets ${bold("+2 to all defenses")} until its next turn.`;
       }

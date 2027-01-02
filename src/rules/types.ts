@@ -55,6 +55,8 @@ export type Effect =
       type: "condition";
       condition: "marked" | "slowed" | "immobilized" | "cantShift" | "dazed" | "blinded" | "weakened" | "prone";
     }
+  /** More damage at the start of each of the target's turns, until it saves. */
+  | { type: "ongoing"; amount: number; damageType: DamageType }
   /** The target recovers a quarter of its max HP, plus these dice. */
   | { type: "heal"; dice: Dice }
   /** The same without dice, for whoever is worst hurt within range: you or an ally. */
@@ -302,10 +304,11 @@ export type ActionBudget = Record<ActionKind, boolean>;
  * Blinded creatures take -5 to melee and ranged attack rolls, can't make
  * opportunity attacks, can't flank, and grant combat advantage.
  * Weakened creatures deal half damage.
+ * Ongoing damage hurts at the start of each turn.
  */
 export type ConditionType =
   | "marked" | "slowed" | "immobilized" | "cantShift" | "dazed" | "blinded" | "weakened"
-  | "prone" | "guarded" | "shielded" | "branded" | "beacon" | "exposed" | "emboldened" | "riposte";
+  | "prone" | "guarded" | "shielded" | "branded" | "beacon" | "exposed" | "emboldened" | "riposte" | "ongoing";
 
 export interface ActiveCondition {
   type: ConditionType;
@@ -315,6 +318,10 @@ export interface ActiveCondition {
   allyId?: string;
   /** Ends at the start or end of this creature's turn, after skipping `skip` of them. Null lasts all battle. */
   until: { creatureId: string; when: "start" | "end"; skip: number } | null;
+  /** A saving throw at the end of its turn can end it. */
+  saveEnds?: true;
+  /** For "ongoing", how much it hurts. */
+  ongoing?: { amount: number; damageType: DamageType };
 }
 
 /** A move that was just made, or is still going. */
@@ -348,6 +355,8 @@ export interface Creature extends Spawn {
   immediateUsed: boolean;
   /** Sneak Attack also comes back at the start of your own turn. */
   sneakAttackUsed: boolean;
+  /** Is waiting to act later this round. */
+  delayed?: true;
   /** Has had at least one turn in this battle. */
   hasActed: boolean;
   /** Has a second standard action waiting, from an action point spent before using the first. */
@@ -472,6 +481,8 @@ export type Action =
   | { type: "search"; creatureId: string; targetId: string }
   /** Put one weapon away and take out another, with a minor action. */
   | { type: "switchWeapon"; creatureId: string; weapon: string }
+  /** Before doing anything else: act right after someone who goes later this round, and keep that place. */
+  | { type: "delay"; creatureId: string; afterId: string }
   | { type: "endTurn"; creatureId: string };
 
 export type AttackKind = "normal" | "opportunity" | "challenge" | "riposte";
@@ -506,6 +517,7 @@ export type GameEvent =
   /** Every hero's roll about one kind of monster, each with their best skill for it. */
   | { type: "knowledgeChecked"; statBlockId: string; rolls: KnowledgeRoll[] }
   | { type: "turnStarted"; creatureId: string; round: number }
+  | { type: "delayed"; creatureId: string; afterId: string }
   | {
       type: "moved";
       creatureId: string;
@@ -538,8 +550,11 @@ export type GameEvent =
    * how much of the amount came from Sneak Attack, and absorbed is how much
    * temporary HP took. changed is what its weakness added to the amount, or its
    * resistance took off if it's negative. rolled is how an attack got there, before that change.
+   * ongoing means it came from ongoing damage.
    */
-  | { type: "damaged"; creatureId: string; amount: number; hp: number; sneakAttack: number; absorbed: number; damageType?: DamageType; changed?: number; rolled?: DamageRoll }
+  | { type: "damaged"; creatureId: string; amount: number; hp: number; sneakAttack: number; absorbed: number; damageType?: DamageType; changed?: number; rolled?: DamageRoll; ongoing?: true }
+  /** A roll at the end of its turn to get rid of an effect. */
+  | { type: "savingThrow"; creatureId: string; condition: ActiveCondition; roll: number; saved: boolean }
   | { type: "tempHpGained"; creatureId: string; amount: number }
   /** revived means it was dying, and is awake again. */
   | { type: "healed"; creatureId: string; amount: number; hp: number; revived?: true }
@@ -566,7 +581,7 @@ export type GameEvent =
   | { type: "defeated"; creatureId: string; burned?: true; dying?: true }
   /** creatureId stood back up, because of someone's power. */
   | { type: "raised"; creatureId: string; byId: string; powerId: string }
-  | { type: "conditionApplied"; creatureId: string; condition: ConditionType; sourceId: string; allyId?: string }
+  | { type: "conditionApplied"; creatureId: string; condition: ConditionType; sourceId: string; allyId?: string; ongoing?: ActiveCondition["ongoing"] }
   | { type: "pushed"; creatureId: string; to: Pos; squares: number }
   | { type: "pulled"; creatureId: string; to: Pos; squares: number }
   | { type: "slid"; creatureId: string; to: Pos }

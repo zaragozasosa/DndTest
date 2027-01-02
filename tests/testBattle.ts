@@ -8,7 +8,7 @@ import type { Action, ActionResult, Creature, GameEvent, GameState, Pos } from "
 
 const BLOCKS: Record<string, string> = {
   fighter: "fighter", rogue: "rogue", cleric: "cleric", wizard: "wizard", g1: "goblin-raider", g2: "goblin-raider", s: "goblin-slinger", runt: "goblin-runt",
-  bones: "crumbling-skeleton", guard: "skeleton-guard", guard2: "skeleton-guard", necromancer: "cult-necromancer", brute: "cult-brute", prophet: "cult-prophet", crystal: "cult-crystal",
+  bones: "crumbling-skeleton", guard: "skeleton-guard", guard2: "skeleton-guard", necromancer: "cult-necromancer", brute: "cult-brute", cultist: "cult-slinger", prophet: "cult-prophet", crystal: "cult-crystal",
 };
 const OPEN = Array.from({ length: 7 }, () => ".........");
 
